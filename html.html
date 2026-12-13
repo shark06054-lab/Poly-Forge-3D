@@ -1,0 +1,2711 @@
+<!DOCTYPE html>
+<html lang="uk" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PolyForge 3D — Студія 3D-моделювання</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Шрифт Inter та JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <!-- Іконки Lucide -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <!-- Three.js r128 через cdnjs + аддони -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/TransformControls.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/exporters/OBJExporter.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        studio: {
+                            bg: '#0b0d13',
+                            glass: 'rgba(17, 20, 29, 0.72)',
+                            card: 'rgba(255, 255, 255, 0.04)',
+                            hover: 'rgba(255, 255, 255, 0.09)',
+                            border: 'rgba(255, 255, 255, 0.08)',
+                            accent: '#6366f1',
+                            text: '#f1f5f9',
+                            muted: '#94a3b8'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            background-color: #0b0d13;
+            color: #f1f5f9;
+            overflow: hidden;
+            user-select: none;
+        }
+
+        /* Glassmorphism ефекти */
+        .glass-panel {
+            background: rgba(16, 19, 28, 0.72);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: 0 20px 40px -15px rgba(0, 0, 0, 0.65);
+        }
+
+        /* Кастомний скролбар */
+        ::-webkit-scrollbar {
+            width: 5px;
+            height: 5px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.14);
+            border-radius: 99px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(255, 255, 255, 0.25);
+        }
+
+        /* Прибираємо стрілки у number input */
+        input[type="number"]::-webkit-inner-spin-button,
+        input[type="number"]::-webkit-outer-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        input[type="number"] {
+            -moz-appearance: textfield;
+        }
+
+        /* Сучасні повзунки */
+        input[type="range"] {
+            -webkit-appearance: none;
+            background: rgba(255, 255, 255, 0.12);
+            height: 4px;
+            border-radius: 99px;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 13px;
+            height: 13px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #818cf8, #2dd4bf);
+            cursor: pointer;
+            box-shadow: 0 0 10px rgba(99, 102, 241, 0.6);
+            transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.25);
+        }
+
+        /* Spring анімації виїзду панелей UI при старті */
+        .ui-top {
+            transform: translateY(-130%);
+            opacity: 0;
+            transition: transform 0.85s cubic-bezier(0.22, 1.25, 0.36, 1), opacity 0.6s ease;
+        }
+        .ui-left {
+            transform: translateX(-120%);
+            opacity: 0;
+            transition: transform 0.85s cubic-bezier(0.22, 1.25, 0.36, 1) 0.1s, opacity 0.6s ease 0.1s;
+        }
+        .ui-right {
+            transform: translateX(120%);
+            opacity: 0;
+            transition: transform 0.85s cubic-bezier(0.22, 1.25, 0.36, 1) 0.15s, opacity 0.6s ease 0.15s;
+        }
+        .ui-bottom {
+            transform: translateY(130%);
+            opacity: 0;
+            transition: transform 0.85s cubic-bezier(0.22, 1.25, 0.36, 1) 0.2s, opacity 0.6s ease 0.2s;
+        }
+        body.ui-ready .ui-top,
+        body.ui-ready .ui-left,
+        body.ui-ready .ui-right,
+        body.ui-ready .ui-bottom {
+            transform: translate(0, 0);
+            opacity: 1;
+        }
+
+        /* Анімація логотипа на заставці */
+        @keyframes pulseGlow {
+            0%, 100% { transform: scale(1) rotate(0deg); filter: drop-shadow(0 0 20px rgba(99, 102, 241, 0.6)); }
+            50% { transform: scale(1.06) rotate(4deg); filter: drop-shadow(0 0 32px rgba(45, 212, 191, 0.8)); }
+        }
+        .intro-logo-anim {
+            animation: pulseGlow 2.4s ease-in-out infinite;
+        }
+
+        /* Анімація Toast-сповіщень */
+        @keyframes toastPop {
+            0% { transform: translateY(16px) scale(0.92); opacity: 0; }
+            100% { transform: translateY(0) scale(1); opacity: 1; }
+        }
+        .toast-enter {
+            animation: toastPop 0.3s cubic-bezier(0.22, 1.25, 0.36, 1) forwards;
+        }
+
+        /* Шаховий фон для прозорих прев'ю текстур */
+        .checker-bg {
+            background-image: linear-gradient(45deg, #1e293b 25%, transparent 25%),
+                              linear-gradient(-45deg, #1e293b 25%, transparent 25%),
+                              linear-gradient(45deg, transparent 75%, #1e293b 75%),
+                              linear-gradient(-45deg, transparent 75%, #1e293b 75%);
+            background-size: 12px 12px;
+            background-position: 0 0, 0 6px, 6px -6px, -6px 0px;
+        }
+    </style>
+</head>
+<body class="h-screen w-screen relative font-sans text-xs bg-[#0b0d13]">
+
+    <!-- ================= ЕФЕКТНА ЗАСТАВКА ПРИ СТАРТІ (INTRO SPLASH) ================= -->
+    <div id="intro-overlay" class="fixed inset-0 z-50 flex items-center justify-center bg-[#0b0d13]/85 backdrop-blur-2xl transition-all duration-700">
+        <div class="flex flex-col items-center text-center px-6 max-w-sm">
+            <!-- Неоновий 3D логотип -->
+            <div class="w-20 h-20 rounded-3xl bg-gradient-to-tr from-indigo-600 via-purple-600 to-teal-400 p-[2px] mb-5 intro-logo-anim shadow-2xl">
+                <div class="w-full h-full bg-[#0f121b] rounded-[22px] flex items-center justify-center">
+                    <svg class="w-10 h-10 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                        <path d="M12 2L2 7l10 5 10-5-10-5z" stroke="#818cf8"/>
+                        <path d="M2 17l10 5 10-5" stroke="#2dd4bf"/>
+                        <path d="M2 12l10 5 10-5" stroke="#c084fc"/>
+                    </svg>
+                </div>
+            </div>
+
+            <h1 class="text-2xl font-bold tracking-tight bg-gradient-to-r from-white via-indigo-200 to-teal-200 bg-clip-text text-transparent mb-1">
+                PolyForge 3D
+            </h1>
+            <p class="text-studio-muted text-xs mb-6">Студія 3D-моделювання та текстур нового покоління</p>
+
+            <!-- Прогрес-бар завантаження -->
+            <div class="w-56 h-1.5 bg-white/10 rounded-full overflow-hidden mb-2">
+                <div id="intro-progress" class="h-full w-0 bg-gradient-to-r from-indigo-500 via-purple-500 to-teal-400 rounded-full transition-all duration-700 ease-out"></div>
+            </div>
+            <span id="intro-status" class="text-[11px] font-mono text-indigo-300/80">Ініціалізація 3D-рушія...</span>
+        </div>
+    </div>
+
+    <!-- ================= ЦЕНТРАЛЬНА 3D-СЦЕНА НА ВЕСЬ ЕКРАН ================= -->
+    <div id="canvas-wrapper" class="fixed inset-0 w-full h-full cursor-crosshair z-0"></div>
+
+    <!-- ================= ПЛАВАЮЧА ВЕРХНЯ ПАНЕЛЬ ІНСТРУМЕНТІВ ================= -->
+    <header class="ui-top fixed top-3 left-3 right-3 h-13 glass-panel rounded-2xl flex items-center justify-between px-3 py-1.5 z-20 gap-2 overflow-x-auto">
+        
+        <!-- Бренд -->
+        <div class="flex items-center gap-2.5 shrink-0 pr-2 border-r border-white/10">
+            <div class="w-8 h-8 rounded-xl bg-gradient-to-tr from-indigo-600 via-purple-600 to-teal-400 flex items-center justify-center shadow-lg shadow-indigo-500/25">
+                <i data-lucide="boxes" class="w-4 h-4 text-white"></i>
+            </div>
+            <div class="leading-tight">
+                <div class="font-bold text-sm tracking-tight text-white flex items-center gap-1.5">
+                    PolyForge
+                    <span class="text-[9px] bg-indigo-500/20 text-indigo-300 border border-indigo-400/20 px-1.5 py-0.5 rounded-full font-semibold">3D</span>
+                </div>
+                <span class="text-[10px] text-studio-muted hidden sm:block">Візуальна студія</span>
+            </div>
+        </div>
+
+        <!-- Примітиви -->
+        <div class="flex items-center gap-1 shrink-0">
+            <button onclick="window.editor.addPrimitive('box')" title="Додати Куб" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.1] border border-white/[0.06] transition text-slate-200 active:scale-95">
+                <i data-lucide="box" class="w-3.5 h-3.5 text-indigo-400"></i>
+                <span class="hidden md:inline">Куб</span>
+            </button>
+            <button onclick="window.editor.addPrimitive('sphere')" title="Додати Сферу" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.1] border border-white/[0.06] transition text-slate-200 active:scale-95">
+                <i data-lucide="circle" class="w-3.5 h-3.5 text-teal-400"></i>
+                <span class="hidden md:inline">Сфера</span>
+            </button>
+            <button onclick="window.editor.addPrimitive('cylinder')" title="Додати Циліндр" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.1] border border-white/[0.06] transition text-slate-200 active:scale-95">
+                <i data-lucide="cylinder" class="w-3.5 h-3.5 text-amber-400"></i>
+                <span class="hidden lg:inline">Циліндр</span>
+            </button>
+            <button onclick="window.editor.addPrimitive('cone')" title="Додати Конус" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.1] border border-white/[0.06] transition text-slate-200 active:scale-95">
+                <i data-lucide="triangle" class="w-3.5 h-3.5 text-purple-400"></i>
+                <span class="hidden lg:inline">Конус</span>
+            </button>
+            <button onclick="window.editor.addPrimitive('torus')" title="Додати Тор" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.1] border border-white/[0.06] transition text-slate-200 active:scale-95">
+                <i data-lucide="disc" class="w-3.5 h-3.5 text-pink-400"></i>
+                <span class="hidden xl:inline">Тор</span>
+            </button>
+            <button onclick="window.editor.addPrimitive('icosahedron')" title="Додати Ікосаедр" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.1] border border-white/[0.06] transition text-slate-200 active:scale-95">
+                <i data-lucide="hexagon" class="w-3.5 h-3.5 text-cyan-400"></i>
+                <span class="hidden xl:inline">Ікосаедр</span>
+            </button>
+            <button onclick="window.editor.addPrimitive('plane')" title="Додати Площину" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.1] border border-white/[0.06] transition text-slate-200 active:scale-95">
+                <i data-lucide="square" class="w-3.5 h-3.5 text-slate-400"></i>
+                <span class="hidden xl:inline">Площина</span>
+            </button>
+        </div>
+
+        <!-- Трансформація (W / E / R) + Прив'язка -->
+        <div class="flex items-center gap-1.5 shrink-0 border-l border-white/10 pl-2">
+            <div class="flex bg-black/30 p-0.5 rounded-xl border border-white/[0.07]">
+                <button id="btn-mode-translate" onclick="window.editor.setTransformMode('translate')" title="Переміщення (W)" class="px-2.5 py-1 rounded-lg flex items-center gap-1 bg-indigo-600 text-white shadow-sm transition">
+                    <i data-lucide="move" class="w-3.5 h-3.5"></i>
+                    <span class="hidden xl:inline">Рух</span>
+                </button>
+                <button id="btn-mode-rotate" onclick="window.editor.setTransformMode('rotate')" title="Обертання (E)" class="px-2.5 py-1 rounded-lg flex items-center gap-1 text-studio-muted hover:text-white transition">
+                    <i data-lucide="rotate-cw" class="w-3.5 h-3.5"></i>
+                    <span class="hidden xl:inline">Оберт</span>
+                </button>
+                <button id="btn-mode-scale" onclick="window.editor.setTransformMode('scale')" title="Масштабування (R)" class="px-2.5 py-1 rounded-lg flex items-center gap-1 text-studio-muted hover:text-white transition">
+                    <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
+                    <span class="hidden xl:inline">Масштаб</span>
+                </button>
+            </div>
+
+            <button id="btn-space" onclick="window.editor.toggleTransformSpace()" title="Система координат (Глобальна / Локальна)" class="px-2.5 py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.1] border border-white/[0.06] flex items-center gap-1.5 transition">
+                <i data-lucide="globe" class="w-3.5 h-3.5 text-teal-400"></i>
+                <span id="label-space" class="hidden sm:inline">Глобал.</span>
+            </button>
+
+            <button id="btn-snap" onclick="window.editor.toggleSnap()" title="Прив'язка до сітки (Snap)" class="p-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.1] border border-white/[0.06] text-studio-muted transition">
+                <i data-lucide="magnet" class="w-3.5 h-3.5"></i>
+            </button>
+        </div>
+
+        <!-- Історія (Undo/Redo), Зберегти, Завантажити та Експорт -->
+        <div class="flex items-center gap-1.5 shrink-0 border-l border-white/10 pl-2">
+            <button id="btn-undo" onclick="window.editor.undo()" title="Скасувати (Ctrl+Z)" class="p-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.1] border border-white/[0.06] text-studio-muted hover:text-white disabled:opacity-35 transition">
+                <i data-lucide="undo-2" class="w-3.5 h-3.5"></i>
+            </button>
+            <button id="btn-redo" onclick="window.editor.redo()" title="Повернути (Ctrl+Y)" class="p-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.1] border border-white/[0.06] text-studio-muted hover:text-white disabled:opacity-35 transition">
+                <i data-lucide="redo-2" class="w-3.5 h-3.5"></i>
+            </button>
+
+            <!-- КНОПКА ЗБЕРЕГТИ ПРОЄКТ (.json + localStorage) -->
+            <button onclick="window.editor.saveProject()" title="Зберегти проєкт разом із текстурами (project.polyforge.json)" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-medium shadow-lg shadow-indigo-500/25 transition active:scale-95">
+                <i data-lucide="save" class="w-3.5 h-3.5"></i>
+                <span>Зберегти</span>
+            </button>
+
+            <!-- КНОПКА ЗАВАНТАЖИТИ ПРОЄКТ -->
+            <button onclick="document.getElementById('project-file-input').click()" title="Завантажити збережений проєкт (.json) разом із текстурами" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/[0.07] hover:bg-white/[0.14] border border-white/10 text-white font-medium transition active:scale-95">
+                <i data-lucide="folder-open" class="w-3.5 h-3.5 text-teal-400"></i>
+                <span>Завантажити</span>
+            </button>
+            <input type="file" id="project-file-input" accept=".json,.polyforge.json" class="hidden" onchange="window.editor.loadProjectFromFile(event)">
+
+            <!-- РЕЖИМ ПРЯМОГО 3D-МАЛЮВАННЯ ПО ПОВЕРХНІ (B / P) -->
+            <button id="btn-3d-paint" onclick="window.editor.toggleDirectPaintMode()" title="Малювання прямо по 3D-моделі (B / P)" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.12] border border-white/10 text-slate-200 font-medium transition active:scale-95">
+                <i data-lucide="paintbrush" class="w-3.5 h-3.5 text-pink-400"></i>
+                <span class="hidden sm:inline">Малювати 3D</span>
+            </button>
+
+            <!-- Експорт 3D-моделі .ZIP (OBJ + MTL + текстури PNG) -->
+            <button onclick="window.editor.exportOBJ()" title="Експортувати 3D-модель, матеріали та текстури в ZIP-архів" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-teal-500/15 hover:bg-teal-500/25 border border-teal-400/30 text-teal-300 font-medium transition active:scale-95">
+                <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                <span class="hidden sm:inline">.ZIP</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- ================= ЛІВА ПЛАВАЮЧА ПАНЕЛЬ: СЦЕНА ТА ОСВІТЛЕННЯ ================= -->
+    <aside class="ui-left fixed top-20 bottom-14 left-3 w-60 glass-panel rounded-2xl flex flex-col z-10 overflow-hidden">
+        <div class="h-10 px-3.5 border-b border-white/[0.08] flex items-center justify-between shrink-0">
+            <div class="flex items-center gap-2 font-semibold text-white">
+                <i data-lucide="layers" class="w-3.5 h-3.5 text-indigo-400"></i>
+                <span>Об'єкти сцени</span>
+            </div>
+            <span id="object-count" class="text-[11px] bg-white/[0.08] px-2 py-0.5 rounded-full text-indigo-300 font-mono">0</span>
+        </div>
+
+        <!-- Пошук -->
+        <div class="p-2.5 border-b border-white/[0.08]">
+            <div class="relative">
+                <i data-lucide="search" class="w-3.5 h-3.5 text-studio-muted absolute left-2.5 top-2"></i>
+                <input type="text" id="outliner-search" placeholder="Пошук..." oninput="window.editor.renderOutliner()" class="w-full bg-black/30 border border-white/[0.08] rounded-xl pl-8 pr-2.5 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500/60 transition">
+            </div>
+        </div>
+
+        <!-- Список об'єктів -->
+        <div id="outliner-list" class="flex-1 overflow-y-auto p-2 space-y-1">
+            <!-- Динамічно генерується -->
+        </div>
+
+        <!-- Середовище -->
+        <div class="p-3 border-t border-white/[0.08] bg-black/20 space-y-2.5 shrink-0">
+            <div class="font-semibold text-studio-muted uppercase tracking-wider text-[10px]">Середовище</div>
+            <div class="flex items-center justify-between">
+                <span class="text-slate-300">Колір фону</span>
+                <input type="color" id="env-bg-color" value="#0b0d13" onchange="window.editor.setBackgroundColor(this.value)" class="w-6 h-5 rounded cursor-pointer bg-transparent border-0">
+            </div>
+            <div class="flex items-center justify-between">
+                <span class="text-slate-300">Сітка підлоги</span>
+                <input type="checkbox" id="env-grid-toggle" checked onchange="window.editor.toggleGrid(this.checked)" class="rounded accent-indigo-500 cursor-pointer">
+            </div>
+            <div class="space-y-1">
+                <div class="flex justify-between text-[11px]">
+                    <span class="text-studio-muted">Яскравість світла</span>
+                    <span id="sun-intensity-val" class="font-mono text-slate-200">2.4</span>
+                </div>
+                <input type="range" min="0" max="5" step="0.1" value="2.4" oninput="window.editor.setSunIntensity(this.value)" class="w-full">
+            </div>
+        </div>
+    </aside>
+
+    <!-- ================= ПЛАВАЮЧІ КОНТРОЛИ КАМЕРИ ЗВЕРХУ В'ЮПОРТА ================= -->
+    <div class="ui-top fixed top-20 left-66 right-80 flex flex-wrap items-center justify-center gap-2 pointer-events-none z-10 px-3">
+        <!-- Ракурси -->
+        <div class="glass-panel p-1 rounded-xl flex items-center pointer-events-auto">
+            <button onclick="window.editor.setCameraView('perspective')" class="px-2.5 py-1 rounded-lg hover:bg-white/10 text-white transition text-[11px] font-medium">Перспектива</button>
+            <div class="w-[1px] h-3.5 bg-white/10 mx-0.5"></div>
+            <button onclick="window.editor.setCameraView('front')" class="px-2 py-1 rounded-lg hover:bg-white/10 text-studio-muted hover:text-white transition text-[11px]">Спереду</button>
+            <button onclick="window.editor.setCameraView('top')" class="px-2 py-1 rounded-lg hover:bg-white/10 text-studio-muted hover:text-white transition text-[11px]">Зверху</button>
+            <button onclick="window.editor.setCameraView('side')" class="px-2 py-1 rounded-lg hover:bg-white/10 text-studio-muted hover:text-white transition text-[11px]">Збоку</button>
+            <div class="w-[1px] h-3.5 bg-white/10 mx-0.5"></div>
+            <button onclick="window.editor.focusSelected()" title="Сфокусувати камеру (F)" class="px-2.5 py-1 rounded-lg hover:bg-indigo-500/20 text-indigo-300 transition flex items-center gap-1 text-[11px] font-medium">
+                <i data-lucide="crosshair" class="w-3 h-3"></i>
+                <span>Фокус</span>
+            </button>
+        </div>
+
+        <!-- Solid / Wireframe -->
+        <div class="glass-panel p-1 rounded-xl flex items-center pointer-events-auto">
+            <button id="btn-shade-solid" onclick="window.editor.setShadingMode('solid')" class="px-2.5 py-1 rounded-lg bg-white/10 text-white flex items-center gap-1.5 text-[11px] font-medium transition">
+                <i data-lucide="box" class="w-3 h-3 text-teal-400"></i>
+                <span>Тіло</span>
+            </button>
+            <button id="btn-shade-wire" onclick="window.editor.setShadingMode('wireframe')" class="px-2.5 py-1 rounded-lg text-studio-muted hover:text-white flex items-center gap-1.5 text-[11px] transition">
+                <i data-lucide="grid" class="w-3 h-3"></i>
+                <span>Каркас</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- ================= ПЛАВАЮЧА ПАНЕЛЬ ПЕНЗЛЯ ДЛЯ ПРЯМОГО 3D-МАЛЮВАННЯ ================= -->
+    <div id="direct-paint-bar" class="hidden fixed top-32 left-66 right-80 flex justify-center pointer-events-none z-20 px-3">
+        <div class="glass-panel px-3.5 py-2 rounded-2xl flex flex-wrap items-center justify-center gap-3 pointer-events-auto border border-pink-400/35 shadow-2xl">
+            <div class="flex items-center gap-1.5 text-pink-300 font-semibold text-[11px] pr-1 border-r border-white/10">
+                <span class="w-2 h-2 rounded-full bg-pink-400 animate-pulse"></span>
+                <span>3D Пензель</span>
+            </div>
+
+            <!-- Перемикач Пензель / Гумка -->
+            <div class="flex bg-black/35 p-0.5 rounded-xl border border-white/[0.08]">
+                <button id="btn-tool-brush" onclick="window.editor.setPaintTool('brush')" class="px-2.5 py-1 rounded-lg bg-pink-500 text-white text-[11px] font-medium flex items-center gap-1 transition">
+                    <i data-lucide="paintbrush" class="w-3 h-3"></i>
+                    <span>Пензель</span>
+                </button>
+                <button id="btn-tool-eraser" onclick="window.editor.setPaintTool('eraser')" class="px-2.5 py-1 rounded-lg text-studio-muted hover:text-white text-[11px] font-medium flex items-center gap-1 transition">
+                    <i data-lucide="eraser" class="w-3 h-3"></i>
+                    <span>Гумка</span>
+                </button>
+            </div>
+
+            <!-- Колір та швидкі зразки (swatches) -->
+            <div class="flex items-center gap-1.5">
+                <input type="color" id="d3-brush-color" value="#2dd4bf" oninput="window.editor.setDirectBrushColor(this.value)" title="Колір пензля" class="w-6 h-6 rounded-lg cursor-pointer bg-transparent border border-white/15">
+                <div class="flex items-center gap-1">
+                    <button onclick="window.editor.setDirectBrushColor('#2dd4bf')" class="w-4 h-4 rounded-full bg-[#2dd4bf] border border-white/30 hover:scale-110 transition"></button>
+                    <button onclick="window.editor.setDirectBrushColor('#f43f5e')" class="w-4 h-4 rounded-full bg-[#f43f5e] border border-white/30 hover:scale-110 transition"></button>
+                    <button onclick="window.editor.setDirectBrushColor('#fbbf24')" class="w-4 h-4 rounded-full bg-[#fbbf24] border border-white/30 hover:scale-110 transition"></button>
+                    <button onclick="window.editor.setDirectBrushColor('#818cf8')" class="w-4 h-4 rounded-full bg-[#818cf8] border border-white/30 hover:scale-110 transition"></button>
+                    <button onclick="window.editor.setDirectBrushColor('#ffffff')" class="w-4 h-4 rounded-full bg-[#ffffff] border border-white/30 hover:scale-110 transition"></button>
+                    <button onclick="window.editor.setDirectBrushColor('#111827')" class="w-4 h-4 rounded-full bg-[#111827] border border-white/30 hover:scale-110 transition"></button>
+                </div>
+            </div>
+
+            <!-- Розмір пензля -->
+            <div class="flex items-center gap-1.5">
+                <span class="text-[10px] text-slate-400">Розмір</span>
+                <input type="range" id="d3-brush-size" min="2" max="64" value="18" oninput="document.getElementById('d3-brush-size-val').textContent = this.value + 'px'" class="w-20">
+                <span id="d3-brush-size-val" class="font-mono text-[10px] text-white w-7">18px</span>
+            </div>
+
+            <!-- Прозорість пензля -->
+            <div class="flex items-center gap-1.5">
+                <span class="text-[10px] text-slate-400">Сила</span>
+                <input type="range" id="d3-brush-opacity" min="0.05" max="1" step="0.05" value="1" oninput="document.getElementById('d3-brush-opacity-val').textContent = Math.round(this.value * 100) + '%'" class="w-16">
+                <span id="d3-brush-opacity-val" class="font-mono text-[10px] text-white w-8">100%</span>
+            </div>
+
+            <!-- Очистити текстуру моделі та вийти -->
+            <button onclick="window.editor.clearSelectedObjectTexture()" title="Очистити текстуру обраної моделі" class="px-2.5 py-1 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/30 text-rose-300 text-[11px] transition">
+                Очистити
+            </button>
+            <button onclick="window.editor.toggleDirectPaintMode(false)" title="Вийти з режиму 3D-малювання" class="p-1 rounded-lg hover:bg-white/10 text-slate-300 transition">
+                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- ================= ПРАВА ПЛАВАЮЧА ПАНЕЛЬ: ІНСПЕКТОР + TEXTURE STUDIO ================= -->
+    <aside class="ui-right fixed top-20 bottom-14 right-3 w-80 glass-panel rounded-2xl flex flex-col z-10 overflow-hidden">
+        <div class="h-10 px-3.5 border-b border-white/[0.08] flex items-center justify-between shrink-0">
+            <div class="flex items-center gap-2 font-semibold text-white">
+                <i data-lucide="sparkles" class="w-3.5 h-3.5 text-teal-400"></i>
+                <span>Інспектор</span>
+            </div>
+            <!-- Вкладки інспектора -->
+            <div id="inspector-tabs" class="hidden flex bg-black/35 p-0.5 rounded-lg border border-white/[0.07]">
+                <button id="tab-btn-props" onclick="window.editor.switchInspectorTab('props')" class="px-2.5 py-1 rounded-md bg-indigo-600 text-white text-[11px] font-medium transition">Об'єкт</button>
+                <button id="tab-btn-texture" onclick="window.editor.switchInspectorTab('texture')" class="px-2.5 py-1 rounded-md text-studio-muted hover:text-white text-[11px] font-medium transition flex items-center gap-1">
+                    <i data-lucide="palette" class="w-3 h-3 text-teal-400"></i>
+                    <span>Текстура</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Коли об'єкт не вибрано -->
+        <div id="inspector-empty" class="flex-1 flex flex-col items-center justify-center p-6 text-center text-studio-muted">
+            <div class="w-14 h-14 rounded-2xl bg-white/[0.04] border border-white/[0.08] flex items-center justify-center mb-3 shadow-inner">
+                <i data-lucide="mouse-pointer-click" class="w-6 h-6 text-indigo-400"></i>
+            </div>
+            <p class="font-semibold text-white mb-1">Оберіть 3D-об'єкт</p>
+            <p class="text-[11px] leading-relaxed text-slate-400">Клікніть по будь-якій фігурі на сцені, щоб змінити її форму, матеріал або намалювати власну текстуру.</p>
+        </div>
+
+        <!-- ВМІСТ 1: ОСНОВНІ ВЛАСТИВОСТІ ТА МАТЕРІАЛ -->
+        <div id="inspector-tab-props" class="hidden flex-1 overflow-y-auto divide-y divide-white/[0.07]">
+            
+            <!-- Ім'я та дії -->
+            <div class="p-3 space-y-2">
+                <div class="flex items-center gap-1.5">
+                    <input type="text" id="prop-name" onchange="window.editor.updateObjectName(this.value)" class="flex-1 bg-black/30 border border-white/[0.08] rounded-xl px-3 py-1.5 text-xs font-medium text-white focus:outline-none focus:border-indigo-500">
+                    <button onclick="window.editor.duplicateSelected()" title="Дублювати (Shift+D)" class="p-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.12] border border-white/[0.08] text-slate-200 transition">
+                        <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                    </button>
+                    <button onclick="window.editor.deleteSelected()" title="Видалити (Delete)" class="p-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-400 transition">
+                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Трансформація -->
+            <div class="p-3 space-y-2.5">
+                <div class="flex items-center justify-between">
+                    <span class="font-semibold text-studio-muted uppercase tracking-wider text-[10px]">Трансформація</span>
+                    <button onclick="window.editor.resetTransform()" class="text-[10px] text-indigo-400 hover:text-indigo-300 transition">Скинути</button>
+                </div>
+
+                <!-- Позиція -->
+                <div class="space-y-1">
+                    <label class="text-[11px] text-slate-400 block">Позиція (м)</label>
+                    <div class="grid grid-cols-3 gap-1.5">
+                        <div class="flex items-center bg-black/30 border border-white/[0.08] rounded-lg overflow-hidden focus-within:border-rose-500">
+                            <span class="px-1.5 py-1 text-[10px] font-bold text-rose-400 bg-rose-500/10">X</span>
+                            <input type="number" step="0.1" id="pos-x" onchange="window.editor.applyTransformFromUI()" class="w-full bg-transparent px-1.5 py-1 font-mono text-[11px] text-white focus:outline-none">
+                        </div>
+                        <div class="flex items-center bg-black/30 border border-white/[0.08] rounded-lg overflow-hidden focus-within:border-emerald-500">
+                            <span class="px-1.5 py-1 text-[10px] font-bold text-emerald-400 bg-emerald-500/10">Y</span>
+                            <input type="number" step="0.1" id="pos-y" onchange="window.editor.applyTransformFromUI()" class="w-full bg-transparent px-1.5 py-1 font-mono text-[11px] text-white focus:outline-none">
+                        </div>
+                        <div class="flex items-center bg-black/30 border border-white/[0.08] rounded-lg overflow-hidden focus-within:border-indigo-500">
+                            <span class="px-1.5 py-1 text-[10px] font-bold text-indigo-400 bg-indigo-500/10">Z</span>
+                            <input type="number" step="0.1" id="pos-z" onchange="window.editor.applyTransformFromUI()" class="w-full bg-transparent px-1.5 py-1 font-mono text-[11px] text-white focus:outline-none">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Обертання -->
+                <div class="space-y-1">
+                    <label class="text-[11px] text-slate-400 block">Обертання (°)</label>
+                    <div class="grid grid-cols-3 gap-1.5">
+                        <div class="flex items-center bg-black/30 border border-white/[0.08] rounded-lg overflow-hidden focus-within:border-rose-500">
+                            <span class="px-1.5 py-1 text-[10px] font-bold text-rose-400 bg-rose-500/10">X</span>
+                            <input type="number" step="5" id="rot-x" onchange="window.editor.applyTransformFromUI()" class="w-full bg-transparent px-1.5 py-1 font-mono text-[11px] text-white focus:outline-none">
+                        </div>
+                        <div class="flex items-center bg-black/30 border border-white/[0.08] rounded-lg overflow-hidden focus-within:border-emerald-500">
+                            <span class="px-1.5 py-1 text-[10px] font-bold text-emerald-400 bg-emerald-500/10">Y</span>
+                            <input type="number" step="5" id="rot-y" onchange="window.editor.applyTransformFromUI()" class="w-full bg-transparent px-1.5 py-1 font-mono text-[11px] text-white focus:outline-none">
+                        </div>
+                        <div class="flex items-center bg-black/30 border border-white/[0.08] rounded-lg overflow-hidden focus-within:border-indigo-500">
+                            <span class="px-1.5 py-1 text-[10px] font-bold text-indigo-400 bg-indigo-500/10">Z</span>
+                            <input type="number" step="5" id="rot-z" onchange="window.editor.applyTransformFromUI()" class="w-full bg-transparent px-1.5 py-1 font-mono text-[11px] text-white focus:outline-none">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Масштаб -->
+                <div class="space-y-1">
+                    <label class="text-[11px] text-slate-400 block">Масштаб</label>
+                    <div class="grid grid-cols-3 gap-1.5">
+                        <div class="flex items-center bg-black/30 border border-white/[0.08] rounded-lg overflow-hidden focus-within:border-rose-500">
+                            <span class="px-1.5 py-1 text-[10px] font-bold text-rose-400 bg-rose-500/10">X</span>
+                            <input type="number" step="0.1" id="scale-x" onchange="window.editor.applyTransformFromUI()" class="w-full bg-transparent px-1.5 py-1 font-mono text-[11px] text-white focus:outline-none">
+                        </div>
+                        <div class="flex items-center bg-black/30 border border-white/[0.08] rounded-lg overflow-hidden focus-within:border-emerald-500">
+                            <span class="px-1.5 py-1 text-[10px] font-bold text-emerald-400 bg-emerald-500/10">Y</span>
+                            <input type="number" step="0.1" id="scale-y" onchange="window.editor.applyTransformFromUI()" class="w-full bg-transparent px-1.5 py-1 font-mono text-[11px] text-white focus:outline-none">
+                        </div>
+                        <div class="flex items-center bg-black/30 border border-white/[0.08] rounded-lg overflow-hidden focus-within:border-indigo-500">
+                            <span class="px-1.5 py-1 text-[10px] font-bold text-indigo-400 bg-indigo-500/10">Z</span>
+                            <input type="number" step="0.1" id="scale-z" onchange="window.editor.applyTransformFromUI()" class="w-full bg-transparent px-1.5 py-1 font-mono text-[11px] text-white focus:outline-none">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- PBR Матеріал -->
+            <div class="p-3 space-y-3">
+                <div class="flex items-center justify-between">
+                    <span class="font-semibold text-studio-muted uppercase tracking-wider text-[10px]">Матеріал (PBR)</span>
+                    <button onclick="window.editor.switchInspectorTab('texture')" class="text-[11px] text-teal-400 hover:text-teal-300 flex items-center gap-1 font-medium">
+                        <i data-lucide="paintbrush" class="w-3 h-3"></i>
+                        <span>Налаштувати текстуру →</span>
+                    </button>
+                </div>
+
+                <div class="flex items-center justify-between">
+                    <span class="text-slate-300">Колір основи</span>
+                    <div class="flex items-center gap-2">
+                        <span id="mat-color-hex" class="font-mono text-[11px] text-studio-muted">#6366F1</span>
+                        <input type="color" id="mat-color" oninput="window.editor.updateMaterial('color', this.value)" class="w-7 h-6 rounded-lg cursor-pointer bg-transparent border border-white/10">
+                    </div>
+                </div>
+
+                <div class="space-y-1">
+                    <div class="flex justify-between text-[11px]">
+                        <span class="text-slate-400">Металевість</span>
+                        <span id="mat-metalness-val" class="font-mono text-white">0.15</span>
+                    </div>
+                    <input type="range" id="mat-metalness" min="0" max="1" step="0.01" value="0.15" oninput="window.editor.updateMaterial('metalness', parseFloat(this.value))" class="w-full">
+                </div>
+
+                <div class="space-y-1">
+                    <div class="flex justify-between text-[11px]">
+                        <span class="text-slate-400">Шорсткість</span>
+                        <span id="mat-roughness-val" class="font-mono text-white">0.35</span>
+                    </div>
+                    <input type="range" id="mat-roughness" min="0" max="1" step="0.01" value="0.35" oninput="window.editor.updateMaterial('roughness', parseFloat(this.value))" class="w-full">
+                </div>
+
+                <div class="space-y-1">
+                    <div class="flex justify-between text-[11px]">
+                        <span class="text-slate-400">Непрозорість</span>
+                        <span id="mat-opacity-val" class="font-mono text-white">1.00</span>
+                    </div>
+                    <input type="range" id="mat-opacity" min="0.05" max="1" step="0.01" value="1" oninput="window.editor.updateMaterial('opacity', parseFloat(this.value))" class="w-full">
+                </div>
+
+                <!-- Світіння -->
+                <div class="pt-2 border-t border-white/[0.06] space-y-2">
+                    <div class="flex items-center justify-between">
+                        <span class="text-slate-300">Неонове світіння</span>
+                        <input type="color" id="mat-emissive" value="#000000" oninput="window.editor.updateMaterial('emissive', this.value)" class="w-7 h-6 rounded-lg cursor-pointer bg-transparent border border-white/10">
+                    </div>
+                    <div class="space-y-1">
+                        <div class="flex justify-between text-[11px]">
+                            <span class="text-slate-400">Сила світіння</span>
+                            <span id="mat-emissive-val" class="font-mono text-white">0.0</span>
+                        </div>
+                        <input type="range" id="mat-emissive-int" min="0" max="3" step="0.1" value="0" oninput="window.editor.updateMaterial('emissiveIntensity', parseFloat(this.value))" class="w-full">
+                    </div>
+                </div>
+
+                <div class="pt-1 space-y-2">
+                    <label class="flex items-center justify-between cursor-pointer">
+                        <span class="text-slate-300">Каркас (Wireframe)</span>
+                        <input type="checkbox" id="mat-wireframe" onchange="window.editor.updateMaterial('wireframe', this.checked)" class="rounded accent-indigo-500">
+                    </label>
+                    <label class="flex items-center justify-between cursor-pointer">
+                        <span class="text-slate-300">Відкидати тінь</span>
+                        <input type="checkbox" id="obj-cast-shadow" checked onchange="window.editor.updateShadow(this.checked)" class="rounded accent-indigo-500">
+                    </label>
+                </div>
+            </div>
+
+            <!-- Швидкі пресети матеріалів -->
+            <div class="p-3 space-y-2">
+                <span class="font-semibold text-studio-muted uppercase tracking-wider text-[10px]">Швидкі матеріали</span>
+                <div class="grid grid-cols-4 gap-1.5">
+                    <button onclick="window.editor.applyMaterialPreset('plastic')" class="p-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.1] border border-white/[0.07] flex flex-col items-center gap-1 transition">
+                        <div class="w-4 h-4 rounded-full bg-indigo-500 shadow"></div>
+                        <span class="text-[9px]">Пластик</span>
+                    </button>
+                    <button onclick="window.editor.applyMaterialPreset('gold')" class="p-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.1] border border-white/[0.07] flex flex-col items-center gap-1 transition">
+                        <div class="w-4 h-4 rounded-full bg-amber-400 shadow"></div>
+                        <span class="text-[9px]">Золото</span>
+                    </button>
+                    <button onclick="window.editor.applyMaterialPreset('chrome')" class="p-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.1] border border-white/[0.07] flex flex-col items-center gap-1 transition">
+                        <div class="w-4 h-4 rounded-full bg-slate-200 shadow"></div>
+                        <span class="text-[9px]">Хром</span>
+                    </button>
+                    <button onclick="window.editor.applyMaterialPreset('glass')" class="p-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.1] border border-white/[0.07] flex flex-col items-center gap-1 transition">
+                        <div class="w-4 h-4 rounded-full bg-teal-300/50 border border-teal-200"></div>
+                        <span class="text-[9px]">Скло</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ВМІСТ 2: TEXTURE STUDIO (ГЕНЕРАТОР ТА РЕДАКТОР ТЕКСТУР) -->
+        <div id="inspector-tab-texture" class="hidden flex-1 overflow-y-auto divide-y divide-white/[0.07]">
+            
+            <!-- Секція А: Швидкі процедурні текстури -->
+            <div class="p-3 space-y-2.5">
+                <div class="flex items-center justify-between">
+                    <span class="font-semibold text-studio-muted uppercase tracking-wider text-[10px]">Генератор візерунків</span>
+                    <span class="text-[10px] text-teal-400 font-medium">1 клік</span>
+                </div>
+
+                <div class="grid grid-cols-4 gap-1.5">
+                    <button onclick="window.editor.applyProceduralTexture('none')" class="p-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.12] border border-white/[0.08] flex flex-col items-center gap-1 transition" title="Прибрати текстуру">
+                        <div class="w-6 h-6 rounded-lg bg-slate-700/60 border border-white/15 flex items-center justify-center">
+                            <i data-lucide="ban" class="w-3.5 h-3.5 text-slate-300"></i>
+                        </div>
+                        <span class="text-[9px]">Чистий</span>
+                    </button>
+                    <button onclick="window.editor.applyProceduralTexture('checker')" class="p-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.12] border border-white/[0.08] flex flex-col items-center gap-1 transition">
+                        <div class="w-6 h-6 rounded-lg checker-bg border border-white/15"></div>
+                        <span class="text-[9px]">Плитка</span>
+                    </button>
+                    <button onclick="window.editor.applyProceduralTexture('stripes')" class="p-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.12] border border-white/[0.08] flex flex-col items-center gap-1 transition">
+                        <div class="w-6 h-6 rounded-lg bg-gradient-to-r from-indigo-500 via-teal-400 to-purple-500 border border-white/15"></div>
+                        <span class="text-[9px]">Неон</span>
+                    </button>
+                    <button onclick="window.editor.applyProceduralTexture('bricks')" class="p-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.12] border border-white/[0.08] flex flex-col items-center gap-1 transition">
+                        <div class="w-6 h-6 rounded-lg bg-orange-700/80 border border-white/15"></div>
+                        <span class="text-[9px]">Цегла</span>
+                    </button>
+                    <button onclick="window.editor.applyProceduralTexture('wood')" class="p-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.12] border border-white/[0.08] flex flex-col items-center gap-1 transition">
+                        <div class="w-6 h-6 rounded-lg bg-amber-800/90 border border-white/15"></div>
+                        <span class="text-[9px]">Дерево</span>
+                    </button>
+                    <button onclick="window.editor.applyProceduralTexture('marble')" class="p-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.12] border border-white/[0.08] flex flex-col items-center gap-1 transition">
+                        <div class="w-6 h-6 rounded-lg bg-gradient-to-tr from-slate-200 via-slate-400 to-white border border-white/15"></div>
+                        <span class="text-[9px]">Мармур</span>
+                    </button>
+                    <button onclick="window.editor.applyProceduralTexture('carbon')" class="p-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.12] border border-white/[0.08] flex flex-col items-center gap-1 transition">
+                        <div class="w-6 h-6 rounded-lg bg-zinc-900 border border-white/15"></div>
+                        <span class="text-[9px]">Карбон</span>
+                    </button>
+                    <button onclick="document.getElementById('custom-tex-input').click()" class="p-1.5 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/30 flex flex-col items-center gap-1 transition" title="Завантажити своє фото">
+                        <div class="w-6 h-6 rounded-lg flex items-center justify-center">
+                            <i data-lucide="image-plus" class="w-3.5 h-3.5 text-indigo-300"></i>
+                        </div>
+                        <span class="text-[9px] text-indigo-200">Фото</span>
+                    </button>
+                </div>
+                <input type="file" id="custom-tex-input" accept="image/*" class="hidden" onchange="window.editor.uploadCustomTexture(event)">
+            </div>
+
+            <!-- Секція Б: Інтерактивне 2D-полотно для малювання прямо на моделі -->
+            <div class="p-3 space-y-2.5">
+                <div class="flex items-center justify-between">
+                    <span class="font-semibold text-studio-muted uppercase tracking-wider text-[10px]">Малювання по моделі</span>
+                    <span class="text-[10px] text-indigo-300">Live 3D</span>
+                </div>
+
+                <!-- Панель інструментів пензля -->
+                <div class="flex items-center justify-between gap-2 bg-black/30 p-2 rounded-xl border border-white/[0.07]">
+                    <div class="flex items-center gap-1.5">
+                        <input type="color" id="brush-color" value="#2dd4bf" title="Колір пензля" class="w-6 h-6 rounded-lg cursor-pointer bg-transparent border border-white/15">
+                        <div class="flex flex-col w-20">
+                            <div class="flex justify-between text-[9px] text-slate-400">
+                                <span>Пензель</span>
+                                <span id="brush-size-val" class="font-mono text-white">12px</span>
+                            </div>
+                            <input type="range" id="brush-size" min="2" max="42" value="12" oninput="document.getElementById('brush-size-val').textContent = this.value + 'px'" class="w-full">
+                        </div>
+                    </div>
+
+                    <div class="flex items-center gap-1">
+                        <button onclick="window.editor.fillTextureCanvas()" title="Залити полотно обраним кольором" class="px-2 py-1 rounded-lg bg-white/[0.07] hover:bg-white/[0.15] text-[10px] text-slate-200 transition">
+                            Залити
+                        </button>
+                        <button onclick="window.editor.clearTextureCanvas()" title="Очистити полотно (білий фон)" class="px-2 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-[10px] text-rose-300 transition">
+                            Очистити
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Інтерактивний Canvas 256x256 -->
+                <div class="flex justify-center">
+                    <div class="relative rounded-xl overflow-hidden border-2 border-white/15 shadow-lg checker-bg">
+                        <canvas id="texture-paint-canvas" width="256" height="256" class="w-56 h-56 cursor-crosshair block touch-none"></canvas>
+                    </div>
+                </div>
+                <p class="text-[10px] text-center text-studio-muted">Малюйте мишкою вище — текстура миттєво оновлюється на 3D-фігурі!</p>
+            </div>
+
+            <!-- Секція В: Масштаб повторення (Tiling) -->
+            <div class="p-3 space-y-2">
+                <div class="flex justify-between text-[11px]">
+                    <span class="text-slate-300">Повторення візерунка (Tiling)</span>
+                    <span id="tex-repeat-val" class="font-mono text-teal-300">1x</span>
+                </div>
+                <input type="range" id="tex-repeat" min="1" max="8" step="1" value="1" oninput="window.editor.updateTextureRepeat(parseInt(this.value))" class="w-full">
+            </div>
+        </div>
+    </aside>
+
+    <!-- ================= НИЖНЯ СТАТУС-ПАНЕЛЬ ================= -->
+    <footer class="ui-bottom fixed bottom-3 left-3 right-3 h-9 glass-panel rounded-xl px-4 flex items-center justify-between text-[11px] text-studio-muted z-10 pointer-events-none">
+        <div class="flex items-center gap-4 font-mono">
+            <div>Об'єктів: <span id="stat-objects" class="text-white font-medium">0</span></div>
+            <div>Полігонів: <span id="stat-triangles" class="text-teal-300 font-medium">0</span></div>
+        </div>
+
+        <div class="hidden md:flex items-center gap-3">
+            <span><kbd class="bg-white/10 px-1.5 py-0.5 rounded text-white font-mono text-[10px]">W</kbd> Рух</span>
+            <span><kbd class="bg-white/10 px-1.5 py-0.5 rounded text-white font-mono text-[10px]">E</kbd> Оберт</span>
+            <span><kbd class="bg-white/10 px-1.5 py-0.5 rounded text-white font-mono text-[10px]">R</kbd> Масштаб</span>
+            <span><kbd class="bg-white/10 px-1.5 py-0.5 rounded text-white font-mono text-[10px]">B</kbd> 3D-пензель</span>
+            <span><kbd class="bg-white/10 px-1.5 py-0.5 rounded text-white font-mono text-[10px]">F</kbd> Фокус</span>
+            <span><kbd class="bg-white/10 px-1.5 py-0.5 rounded text-white font-mono text-[10px]">Shift+D</kbd> Дубль</span>
+            <span><kbd class="bg-white/10 px-1.5 py-0.5 rounded text-white font-mono text-[10px]">Del</kbd> Видалити</span>
+        </div>
+    </footer>
+
+    <!-- Контейнер для спливаючих сповіщень (Toasts) -->
+    <div id="toast-container" class="fixed bottom-14 left-1/2 -translate-x-1/2 flex flex-col items-center gap-2 z-50 pointer-events-none"></div>
+
+    <!-- ================= ГОЛОВНИЙ СКРИПТ 3D-РЕДАКТОРА ================= -->
+    <script>
+        class PolyForgeEditor {
+            constructor() {
+                this.container = document.getElementById('canvas-wrapper');
+                this.objects = [];
+                this.selectedObject = null;
+                this.selectionBox = null;
+
+                // Стан інструментів
+                this.transformMode = 'translate';
+                this.transformSpace = 'world';
+                this.snapEnabled = false;
+                this.globalWireframe = false;
+
+                // Стан прямого 3D-малювання по поверхні моделі (512x512 на кожен об'єкт)
+                this.directPaintMode = false;
+                this.paintTool = 'brush'; // 'brush' | 'eraser'
+                this.is3DPainting = false;
+                this.last3DPixel = null;
+                this.paintStrokeMesh = null;
+                this.paintTextureSize = 512;
+                this.transientAnimations = [];
+
+                // Анімація старту (Intro & Idle Levitation)
+                this.introActive = true;
+                this.introStartTime = performance.now();
+                this.userInteracted = false;
+
+                // Історія Undo / Redo
+                this.history = [];
+                this.historyIndex = -1;
+                this.maxHistory = 25;
+
+                // Лічильники назв
+                this.counters = {
+                    box: 0, sphere: 0, cylinder: 0, cone: 0, torus: 0, icosahedron: 0, plane: 0
+                };
+
+                // Полотно для малювання текстур
+                this.paintCanvas = document.getElementById('texture-paint-canvas');
+                this.paintCtx = this.paintCanvas.getContext('2d');
+                this.isPainting = false;
+                this.lastPaintPos = null;
+
+                this.initScene();
+                this.initLights();
+                this.initHelpers();
+                this.initControls();
+                this.initTexturePainter();
+                this.initEvents();
+                this.buildDemoScene();
+                this.runStartupSequence();
+
+                lucide.createIcons();
+                this.animate();
+            }
+
+            // 1. Сцена, камера та рендерер
+            initScene() {
+                this.scene = new THREE.Scene();
+                this.scene.background = new THREE.Color('#0b0d13');
+                this.scene.fog = new THREE.FogExp2('#0b0d13', 0.018);
+
+                const width = window.innerWidth;
+                const height = window.innerHeight;
+
+                this.camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 1000);
+                // Початкова далека позиція для кінематографічного обльоту при старті
+                this.camera.position.set(13, 10, 15);
+
+                this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+                this.renderer.setSize(width, height);
+                this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+                this.renderer.shadowMap.enabled = true;
+                this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+                this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+                this.renderer.toneMappingExposure = 1.15;
+
+                this.container.appendChild(this.renderer.domElement);
+            }
+
+            // 2. Студійне триточкове освітлення
+            initLights() {
+                this.hemiLight = new THREE.HemisphereLight(0xe0e7ff, 0x1e1b4b, 0.75);
+                this.hemiLight.position.set(0, 20, 0);
+                this.scene.add(this.hemiLight);
+
+                // Основне світло з м'якими тінями
+                this.dirLight = new THREE.DirectionalLight(0xffffff, 2.4);
+                this.dirLight.position.set(7, 14, 9);
+                this.dirLight.castShadow = true;
+                this.dirLight.shadow.mapSize.width = 2048;
+                this.dirLight.shadow.mapSize.height = 2048;
+                this.dirLight.shadow.camera.near = 0.5;
+                this.dirLight.shadow.camera.far = 50;
+                const d = 12;
+                this.dirLight.shadow.camera.left = -d;
+                this.dirLight.shadow.camera.right = d;
+                this.dirLight.shadow.camera.top = d;
+                this.dirLight.shadow.camera.bottom = -d;
+                this.dirLight.shadow.bias = -0.0005;
+                this.scene.add(this.dirLight);
+
+                // Кольорові акценти (бірюзовий та фіолетовий підсвіт)
+                this.tealLight = new THREE.PointLight(0x2dd4bf, 1.4, 25);
+                this.tealLight.position.set(-7, 5, 6);
+                this.scene.add(this.tealLight);
+
+                this.purpleLight = new THREE.PointLight(0x818cf8, 1.4, 25);
+                this.purpleLight.position.set(7, 4, -7);
+                this.scene.add(this.purpleLight);
+            }
+
+            // 3. Сітка та контур виділення
+            initHelpers() {
+                this.gridHelper = new THREE.GridHelper(24, 24, 0x6366f1, 0x1e2230);
+                this.gridHelper.material.opacity = 0.45;
+                this.gridHelper.material.transparent = true;
+                this.scene.add(this.gridHelper);
+
+                // Невидима підлога для тіней
+                const shadowGeo = new THREE.PlaneGeometry(50, 50);
+                const shadowMat = new THREE.ShadowMaterial({ opacity: 0.4 });
+                this.shadowPlane = new THREE.Mesh(shadowGeo, shadowMat);
+                this.shadowPlane.rotation.x = -Math.PI / 2;
+                this.shadowPlane.receiveShadow = true;
+                this.scene.add(this.shadowPlane);
+
+                // Контур виділення
+                this.selectionBox = new THREE.BoxHelper(new THREE.Object3D(), 0x2dd4bf);
+                this.selectionBox.visible = false;
+                this.scene.add(this.selectionBox);
+            }
+
+            // 4. OrbitControls та TransformControls
+            initControls() {
+                this.orbitControls = new THREE.OrbitControls(this.camera, this.renderer.domElement);
+                this.orbitControls.enableDamping = true;
+                this.orbitControls.dampingFactor = 0.06;
+                this.orbitControls.target.set(0, 0.8, 0);
+
+                // Зупиняємо стартову анімацію, як тільки користувач торкається камери
+                this.orbitControls.addEventListener('start', () => {
+                    this.userInteracted = true;
+                    this.introActive = false;
+                });
+
+                this.transformControls = new THREE.TransformControls(this.camera, this.renderer.domElement);
+                this.transformControls.setSize(0.85);
+                this.scene.add(this.transformControls);
+
+                // Автоматичне вимкнення OrbitControls під час перетягування стрілок
+                this.transformControls.addEventListener('dragging-changed', (event) => {
+                    this.orbitControls.enabled = !event.value;
+                    if (event.value) {
+                        this.userInteracted = true;
+                        this.introActive = false;
+                    } else {
+                        this.saveHistory();
+                    }
+                });
+
+                this.transformControls.addEventListener('change', () => {
+                    if (this.selectedObject) {
+                        this.selectionBox.update();
+                        this.updateInspectorValues();
+                    }
+                });
+            }
+
+            // 5. Ефектна анімація запуску (Splash + Fly-in + Elastic Scale-up)
+            runStartupSequence() {
+                const progress = document.getElementById('intro-progress');
+                const status = document.getElementById('intro-status');
+                const overlay = document.getElementById('intro-overlay');
+
+                setTimeout(() => {
+                    progress.style.width = '55%';
+                    status.textContent = 'Генерація 3D-композиції та шейдерів...';
+                }, 120);
+
+                setTimeout(() => {
+                    progress.style.width = '100%';
+                    status.textContent = 'Готово до творчості!';
+                }, 550);
+
+                setTimeout(() => {
+                    overlay.style.opacity = '0';
+                    overlay.style.pointerEvents = 'none';
+                    document.body.classList.add('ui-ready');
+                    this.introStartTime = performance.now();
+                    setTimeout(() => overlay.remove(), 750);
+                }, 950);
+            }
+
+            // 6. Стартова стильна 3D-композиція
+            buildDemoScene() {
+                // Подіум
+                const podium = this.createMesh('cylinder', 'Подіум', {
+                    color: '#1e2230', metalness: 0.4, roughness: 0.5
+                });
+                podium.userData.targetScale = new THREE.Vector3(3.0, 0.28, 3.0);
+                podium.userData.baseY = 0.14;
+                podium.position.set(0, 0.14, 0);
+
+                // Центральний золотий ікосаедр
+                const gem = this.createMesh('icosahedron', 'Кристал_Золото', {
+                    color: '#fbbf24', metalness: 0.9, roughness: 0.15
+                });
+                gem.userData.targetScale = new THREE.Vector3(0.95, 0.95, 0.95);
+                gem.userData.baseY = 1.25;
+                gem.userData.floatPhase = 0;
+                gem.position.set(0, 1.25, 0);
+
+                // Скляний бірюзовий тор навколо
+                const ring = this.createMesh('torus', 'Кільце_Скло', {
+                    color: '#2dd4bf', metalness: 0.15, roughness: 0.1, opacity: 0.65,
+                    emissive: '#0d9488', emissiveIntensity: 0.35
+                });
+                ring.userData.targetScale = new THREE.Vector3(1.15, 1.15, 1.15);
+                ring.userData.baseY = 1.25;
+                ring.userData.floatPhase = 1.5;
+                ring.position.set(0, 1.25, 0);
+                ring.rotation.set(0.65, 0.3, 0);
+
+                // Глянцева індиго-сфера поруч
+                const orb = this.createMesh('sphere', 'Сфера_Глянець', {
+                    color: '#6366f1', metalness: 0.25, roughness: 0.12
+                });
+                orb.userData.targetScale = new THREE.Vector3(0.55, 0.55, 0.55);
+                orb.userData.baseY = 0.72;
+                orb.userData.floatPhase = 3.0;
+                orb.position.set(-1.35, 0.72, 0.85);
+
+                // Початковий масштаб 0.001 для пружного виростання
+                this.objects.forEach((obj, idx) => {
+                    obj.scale.set(0.001, 0.001, 0.001);
+                    obj.userData.animDelay = idx * 0.12;
+                });
+
+                this.selectObject(gem);
+                this.updateStats();
+                // Зберігаємо фінальні масштаби в історію після завершення вступної анімації
+                setTimeout(() => {
+                    this.objects.forEach(o => {
+                        if (o.userData.targetScale) o.scale.copy(o.userData.targetScale);
+                    });
+                    if (this.selectedObject) {
+                        this.selectionBox.update();
+                        this.updateInspectorValues();
+                    }
+                    this.saveHistory();
+                }, 2200);
+            }
+
+            // Створення 3D-примітиву
+            createMesh(type, customName = null, matProps = {}) {
+                let geometry;
+                let defaultName = 'Фігура';
+                let yOffset = 0.5;
+
+                switch (type) {
+                    case 'box':
+                        geometry = new THREE.BoxGeometry(1, 1, 1, 12, 12, 12);
+                        this.applyPerFaceBoxUVs(geometry);
+                        defaultName = 'Куб';
+                        break;
+                    case 'sphere':
+                        geometry = new THREE.SphereGeometry(0.6, 36, 28);
+                        defaultName = 'Сфера';
+                        yOffset = 0.6;
+                        break;
+                    case 'cylinder':
+                        geometry = new THREE.CylinderGeometry(0.5, 0.5, 1, 36);
+                        defaultName = 'Циліндр';
+                        break;
+                    case 'cone':
+                        geometry = new THREE.ConeGeometry(0.6, 1.2, 36);
+                        defaultName = 'Конус';
+                        yOffset = 0.6;
+                        break;
+                    case 'torus':
+                        geometry = new THREE.TorusGeometry(0.6, 0.18, 24, 56);
+                        defaultName = 'Тор';
+                        yOffset = 0.78;
+                        break;
+                    case 'icosahedron':
+                        geometry = new THREE.IcosahedronGeometry(0.65, 0);
+                        defaultName = 'Ікосаедр';
+                        yOffset = 0.65;
+                        break;
+                    case 'plane':
+                        geometry = new THREE.PlaneGeometry(2.2, 2.2, 12, 12);
+                        defaultName = 'Площина';
+                        yOffset = 0.02;
+                        break;
+                }
+
+                this.counters[type] = (this.counters[type] || 0) + 1;
+                const name = customName || `${defaultName}_${this.counters[type]}`;
+
+                const material = new THREE.MeshStandardMaterial({
+                    color: matProps.color || '#6366f1',
+                    metalness: matProps.metalness !== undefined ? matProps.metalness : 0.15,
+                    roughness: matProps.roughness !== undefined ? matProps.roughness : 0.35,
+                    emissive: new THREE.Color(matProps.emissive || '#000000'),
+                    emissiveIntensity: matProps.emissiveIntensity || 0,
+                    transparent: true,
+                    opacity: matProps.opacity !== undefined ? matProps.opacity : 1,
+                    wireframe: this.globalWireframe,
+                    side: type === 'plane' ? THREE.DoubleSide : THREE.FrontSide
+                });
+
+                const mesh = new THREE.Mesh(geometry, material);
+                mesh.name = name;
+                mesh.userData.type = type;
+                mesh.userData.textureDataURL = null;
+                mesh.userData.textureRepeat = 1;
+                // Створюємо незалежне 512x512 полотно та CanvasTexture для кожного 3D-об'єкта
+                this.ensureObjectTextureCanvas(mesh);
+                mesh.position.y = yOffset;
+                if (type === 'plane') mesh.rotation.x = -Math.PI / 2;
+
+                mesh.castShadow = true;
+                mesh.receiveShadow = true;
+
+                this.scene.add(mesh);
+                this.objects.push(mesh);
+                return mesh;
+            }
+
+            // Розподіляє 6 граней куба по унікальних клітинках UV (3x2 сітка на полотні),
+            // щоб штрих (наприклад, хрестик) на одній грані не дублювався на інших сторонах куба
+            applyPerFaceBoxUVs(boxGeometry) {
+                const uvAttr = boxGeometry.attributes.uv;
+                const posAttr = boxGeometry.attributes.position;
+                const normAttr = boxGeometry.attributes.normal;
+                if (!uvAttr || !posAttr || !normAttr) return;
+
+                const cols = 3;
+                const rows = 2;
+                const cellW = 1 / cols;
+                const cellH = 1 / rows;
+                const pad = 0.015;
+
+                // Визначаємо індекс комірки [col, row] за домінантною нормаллю вершини
+                const getCellForNormal = (nx, ny, nz) => {
+                    const ax = Math.abs(nx);
+                    const ay = Math.abs(ny);
+                    const az = Math.abs(nz);
+                    if (ax >= ay && ax >= az) {
+                        return nx >= 0 ? [0, 1] : [1, 1]; // +X, -X (верхній ряд)
+                    }
+                    if (ay >= ax && ay >= az) {
+                        return ny >= 0 ? [2, 1] : [0, 0]; // +Y (верхній праворуч), -Y (нижній ліворуч)
+                    }
+                    return nz >= 0 ? [1, 0] : [2, 0]; // +Z (передня, низ центр), -Z (задня, низ праворуч)
+                };
+
+                for (let i = 0; i < uvAttr.count; i++) {
+                    const nx = normAttr.getX(i);
+                    const ny = normAttr.getY(i);
+                    const nz = normAttr.getZ(i);
+                    const [col, row] = getCellForNormal(nx, ny, nz);
+
+                    const u = THREE.MathUtils.clamp(uvAttr.getX(i), 0, 1);
+                    const v = THREE.MathUtils.clamp(uvAttr.getY(i), 0, 1);
+
+                    const mappedU = col * cellW + pad + u * (cellW - pad * 2);
+                    const mappedV = row * cellH + pad + v * (cellH - pad * 2);
+                    uvAttr.setXY(i, mappedU, mappedV);
+                }
+
+                uvAttr.needsUpdate = true;
+            }
+
+            // Додавання нового примітиву на сцену з верхньої панелі
+            addPrimitive(type) {
+                try {
+                    this.userInteracted = true;
+                    this.introActive = false;
+
+                    const mesh = this.createMesh(type);
+                    // Невеликий розкид по X/Z, щоб нові фігури не накладалися одна на одну
+                    const offsetAngle = this.objects.length * 1.1;
+                    const radius = Math.min(2.2, 0.4 + this.objects.length * 0.15);
+                    mesh.position.x = Math.cos(offsetAngle) * radius;
+                    mesh.position.z = Math.sin(offsetAngle) * radius;
+
+                    // Пружна анімація «виростання» та легкого підстрибування при додаванні
+                    this.animateSpawn(mesh, 1.0);
+
+                    this.selectObject(mesh);
+                    this.renderOutliner();
+                    this.updateStats();
+                    this.saveHistory();
+                    this.showToast(`Додано об'єкт: ${mesh.name}`);
+                } catch (err) {
+                    console.error('Помилка додавання примітиву:', err);
+                    this.showToast('Не вдалося додати примітив');
+                }
+            }
+
+            // Плавна пружна анімація появи об'єкта (додавання або дублювання)
+            animateSpawn(mesh, duration = 0.55) {
+                const targetScale = mesh.scale.clone();
+                const startY = mesh.position.y;
+                mesh.scale.set(0.001, 0.001, 0.001);
+                mesh.position.y = startY + 0.45;
+                this.selectionBox.visible = false;
+
+                this.transientAnimations.push({
+                    type: 'spawn',
+                    mesh,
+                    targetScale,
+                    startY,
+                    elapsed: 0,
+                    duration
+                });
+            }
+
+            // Плавна анімація стискання, підсвічування та зникнення перед видаленням зі сцени
+            animateDelete(obj) {
+                const startScale = obj.scale.clone();
+                const startY = obj.position.y;
+
+                this.transientAnimations.push({
+                    type: 'delete',
+                    mesh: obj,
+                    startScale,
+                    startY,
+                    elapsed: 0,
+                    duration: 0.34,
+                    onComplete: () => {
+                        this.scene.remove(obj);
+                        if (obj.geometry) obj.geometry.dispose();
+                        if (obj.material) {
+                            if (obj.material.map) obj.material.map.dispose();
+                            obj.material.dispose();
+                        }
+                        this.updateStats();
+                        this.saveHistory();
+                    }
+                });
+            }
+
+            // Оновлення активних анімацій додавання / копіювання / видалення
+            updateTransientAnimations(dt) {
+                if (this.transientAnimations.length === 0) return;
+
+                const remaining = [];
+                for (const anim of this.transientAnimations) {
+                    anim.elapsed += dt;
+                    const rawT = Math.min(1, anim.elapsed / anim.duration);
+
+                    if (anim.type === 'spawn') {
+                        if (!anim.mesh || !this.objects.includes(anim.mesh)) continue;
+                        // Elastic ease-out для пружного «попапу»
+                        const c4 = (2 * Math.PI) / 3;
+                        const elastic = rawT === 1
+                            ? 1
+                            : Math.pow(2, -10 * rawT) * Math.sin((rawT * 10 - 0.75) * c4) + 1;
+                        const factor = Math.max(0.001, elastic);
+                        anim.mesh.scale.copy(anim.targetScale).multiplyScalar(factor);
+
+                        // Плавне опускання з легким відскоком
+                        const bounce = 1 - Math.pow(1 - rawT, 3);
+                        anim.mesh.position.y = anim.startY + (1 - bounce) * 0.45;
+
+                        if (rawT < 1) {
+                            remaining.push(anim);
+                        } else {
+                            anim.mesh.scale.copy(anim.targetScale);
+                            anim.mesh.position.y = anim.startY;
+                            if (this.selectedObject === anim.mesh) {
+                                this.selectionBox.setFromObject(anim.mesh);
+                                this.selectionBox.visible = true;
+                            }
+                        }
+                    } else if (anim.type === 'delete') {
+                        // Плавне згортання у точку з легким підйомом і згасанням
+                        const easeIn = rawT * rawT * rawT;
+                        const inv = Math.max(0.0001, 1 - easeIn);
+                        anim.mesh.scale.copy(anim.startScale).multiplyScalar(inv);
+                        anim.mesh.position.y = anim.startY + easeIn * 0.25;
+                        if (anim.mesh.material) {
+                            anim.mesh.material.opacity = Math.max(0, (1 - easeIn) * (anim.mesh.userData.prevOpacity ?? 1));
+                        }
+
+                        if (rawT < 1) {
+                            remaining.push(anim);
+                        } else if (typeof anim.onComplete === 'function') {
+                            anim.onComplete();
+                        }
+                    }
+                }
+
+                this.transientAnimations = remaining;
+            }
+
+            // Гарантує наявність індивідуального полотна 512x512 та чистого UV у кожного об'єкта
+            ensureObjectTextureCanvas(mesh, dataURL = null, repeat = null) {
+                if (!mesh || !mesh.material) return;
+
+                if (!mesh.userData.paintCanvas) {
+                    const canvas = document.createElement('canvas');
+                    canvas.width = this.paintTextureSize;
+                    canvas.height = this.paintTextureSize;
+                    const ctx = canvas.getContext('2d');
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                    mesh.userData.paintCanvas = canvas;
+                    mesh.userData.paintCtx = ctx;
+                }
+
+                const rep = repeat !== null ? repeat : (mesh.userData.textureRepeat || 1);
+                mesh.userData.textureRepeat = rep;
+
+                if (!mesh.material.map || !mesh.material.map.isCanvasTexture || mesh.material.map.image !== mesh.userData.paintCanvas) {
+                    if (mesh.material.map) mesh.material.map.dispose();
+                    const tex = new THREE.CanvasTexture(mesh.userData.paintCanvas);
+                    tex.wrapS = THREE.RepeatWrapping;
+                    tex.wrapT = THREE.RepeatWrapping;
+                    tex.repeat.set(rep, rep);
+                    mesh.material.map = tex;
+                    mesh.material.needsUpdate = true;
+                } else {
+                    mesh.material.map.repeat.set(rep, rep);
+                    mesh.material.map.needsUpdate = true;
+                }
+
+                if (dataURL) {
+                    mesh.userData.textureDataURL = dataURL;
+                    const img = new Image();
+                    img.onload = () => {
+                        mesh.userData.paintCtx.clearRect(0, 0, this.paintTextureSize, this.paintTextureSize);
+                        mesh.userData.paintCtx.drawImage(img, 0, 0, this.paintTextureSize, this.paintTextureSize);
+                        mesh.material.map.needsUpdate = true;
+                    };
+                    img.src = dataURL;
+                }
+            }
+
+            // Перемикання режиму прямого 3D-малювання по моделі (B / P)
+            toggleDirectPaintMode(forceState = null) {
+                this.directPaintMode = forceState !== null ? forceState : !this.directPaintMode;
+                const bar = document.getElementById('direct-paint-bar');
+                const btn = document.getElementById('btn-3d-paint');
+
+                if (this.directPaintMode) {
+                    this.userInteracted = true;
+                    this.introActive = false;
+
+                    // Якщо нічого не виділено, обираємо перший видимий об'єкт
+                    if (!this.selectedObject && this.objects.length > 0) {
+                        const firstVis = this.objects.find(o => o.visible) || this.objects[0];
+                        this.selectObject(firstVis);
+                    }
+                    if (this.selectedObject) {
+                        this.ensureObjectTextureCanvas(this.selectedObject);
+                    }
+
+                    // Ховаємо TransformControls, щоб стрілки не заважали малювати по поверхні
+                    this.transformControls.detach();
+                    this.orbitControls.enabled = true;
+                    bar.classList.remove('hidden');
+                    btn.classList.add('bg-pink-600/30', 'border-pink-400/60', 'text-pink-200');
+                    btn.classList.remove('bg-white/[0.05]', 'text-slate-200');
+                    this.renderer.domElement.style.cursor = 'crosshair';
+                    this.showToast('Режим 3D-малювання увімкнено: ведіть ЛКМ по моделі');
+                } else {
+                    this.is3DPainting = false;
+                    this.last3DPixel = null;
+                    this.paintStrokeMesh = null;
+                    this.orbitControls.enabled = true;
+                    if (this.selectedObject) {
+                        this.transformControls.attach(this.selectedObject);
+                    }
+                    bar.classList.add('hidden');
+                    btn.classList.remove('bg-pink-600/30', 'border-pink-400/60', 'text-pink-200');
+                    btn.classList.add('bg-white/[0.05]', 'text-slate-200');
+                    this.renderer.domElement.style.cursor = 'crosshair';
+                    this.showToast('Режим 3D-малювання вимкнено');
+                }
+            }
+
+            setPaintTool(tool) {
+                this.paintTool = tool;
+                const brushBtn = document.getElementById('btn-tool-brush');
+                const eraserBtn = document.getElementById('btn-tool-eraser');
+
+                if (tool === 'brush') {
+                    brushBtn.classList.add('bg-pink-500', 'text-white');
+                    brushBtn.classList.remove('text-studio-muted');
+                    eraserBtn.classList.remove('bg-pink-500', 'text-white');
+                    eraserBtn.classList.add('text-studio-muted');
+                } else {
+                    eraserBtn.classList.add('bg-pink-500', 'text-white');
+                    eraserBtn.classList.remove('text-studio-muted');
+                    brushBtn.classList.remove('bg-pink-500', 'text-white');
+                    brushBtn.classList.add('text-studio-muted');
+                }
+            }
+
+            setDirectBrushColor(hex) {
+                this.setPaintTool('brush');
+                document.getElementById('d3-brush-color').value = hex;
+                document.getElementById('brush-color').value = hex;
+            }
+
+            clearSelectedObjectTexture() {
+                const obj = this.selectedObject;
+                if (!obj) return;
+                this.ensureObjectTextureCanvas(obj);
+                obj.userData.paintCtx.fillStyle = '#ffffff';
+                obj.userData.paintCtx.fillRect(0, 0, this.paintTextureSize, this.paintTextureSize);
+                obj.material.map.needsUpdate = true;
+                obj.userData.textureDataURL = obj.userData.paintCanvas.toDataURL('image/png');
+                this.syncPaintCanvasWithObject(obj);
+                this.saveHistory();
+                this.showToast(`Текстуру "${obj.name}" очищено`);
+            }
+
+            // Перетворення влучання Raycaster (UV) у координати пікселів полотна моделі
+            raycastSurfaceUV(event, lockToMesh = null) {
+                const rect = this.renderer.domElement.getBoundingClientRect();
+                this.mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+                this.mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+
+                this.raycaster.setFromCamera(this.mouse, this.camera);
+                const candidates = lockToMesh
+                    ? [lockToMesh].filter(o => o && o.visible)
+                    : this.objects.filter(o => o.visible);
+                const hits = this.raycaster.intersectObjects(candidates, false);
+
+                if (hits.length === 0 || !hits[0].uv) return null;
+
+                // Обираємо найближче влучання по передній поверхні (normal спрямована до камери)
+                const camDir = this.camera.getWorldDirection(new THREE.Vector3());
+                let hit = hits[0];
+                for (const candidate of hits) {
+                    if (!candidate.uv) continue;
+                    if (candidate.face && candidate.face.normal) {
+                        const worldNormal = candidate.face.normal.clone().transformDirection(candidate.object.matrixWorld).normalize();
+                        const viewToHit = candidate.point.clone().sub(this.camera.position).normalize();
+                        if (worldNormal.dot(viewToHit) < 0.08) {
+                            hit = candidate;
+                            break;
+                        }
+                    }
+                }
+
+                const mesh = hit.object;
+
+                // При старті нового штриха перемикаємо активну модель на ту, по якій клікнули
+                if (!lockToMesh && this.selectedObject !== mesh) {
+                    this.selectedObject = mesh;
+                    this.selectionBox.setFromObject(mesh);
+                    this.selectionBox.visible = true;
+                    this.renderOutliner();
+                    this.updateInspectorValues();
+                }
+
+                this.ensureObjectTextureCanvas(mesh);
+                const size = this.paintTextureSize;
+                // Враховуємо повторення текстури (repeat), щоб малювання лягало точно під курсором
+                const repeat = mesh.userData.textureRepeat || 1;
+                const uMod = ((hit.uv.x * repeat) % 1 + 1) % 1;
+                const vMod = ((hit.uv.y * repeat) % 1 + 1) % 1;
+
+                // В Three.js UV.y = 0 відповідає низу текстури, а в 2D Canvas Y = 0 зверху
+                const px = uMod * size;
+                const py = (1 - vMod) * size;
+
+                return { mesh, x: px, y: py };
+            }
+
+            // Плавна інтерполяція штрихів між послідовними точками зіткнення
+            paintStrokeSegment(mesh, p0, p1) {
+                const ctx = mesh.userData.paintCtx;
+                if (!ctx) return;
+
+                const size = parseFloat(document.getElementById('d3-brush-size').value) || 18;
+                const opacity = parseFloat(document.getElementById('d3-brush-opacity').value) || 1;
+                const color = document.getElementById('d3-brush-color').value || '#2dd4bf';
+
+                // Захист від протягування лінії через усе полотно при переході на іншу грань або обгортанні UV
+                if (p0) {
+                    const rawDist = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+                    if (rawDist > this.paintTextureSize * 0.28) {
+                        p0 = null;
+                    }
+                }
+
+                ctx.save();
+                if (this.paintTool === 'eraser') {
+                    // Гумка повертає чистий базовий колір поверхні (#ffffff)
+                    ctx.globalCompositeOperation = 'source-over';
+                    ctx.globalAlpha = opacity;
+                    ctx.strokeStyle = '#ffffff';
+                    ctx.fillStyle = '#ffffff';
+                } else {
+                    ctx.globalCompositeOperation = 'source-over';
+                    ctx.globalAlpha = opacity;
+                    ctx.strokeStyle = color;
+                    ctx.fillStyle = color;
+                }
+
+                ctx.lineWidth = size;
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
+
+                if (!p0) {
+                    ctx.beginPath();
+                    ctx.arc(p1.x, p1.y, size / 2, 0, Math.PI * 2);
+                    ctx.fill();
+                } else {
+                    const dist = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+                    const steps = Math.max(1, Math.ceil(dist / Math.max(1, size * 0.25)));
+                    for (let i = 0; i <= steps; i++) {
+                        const t = i / steps;
+                        const ix = p0.x + (p1.x - p0.x) * t;
+                        const iy = p0.y + (p1.y - p0.y) * t;
+                        ctx.beginPath();
+                        ctx.arc(ix, iy, size / 2, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                    ctx.beginPath();
+                    ctx.moveTo(p0.x, p0.y);
+                    ctx.lineTo(p1.x, p1.y);
+                    ctx.stroke();
+                }
+
+                ctx.restore();
+                if (mesh.material && mesh.material.map) {
+                    mesh.material.map.needsUpdate = true;
+                }
+            }
+
+            // Виділення об'єкта
+            selectObject(obj) {
+                this.selectedObject = obj;
+
+                if (obj) {
+                    this.transformControls.attach(obj);
+                    this.selectionBox.setFromObject(obj);
+                    this.selectionBox.visible = true;
+
+                    document.getElementById('inspector-empty').classList.add('hidden');
+                    document.getElementById('inspector-tabs').classList.remove('hidden');
+                    
+                    // Показуємо активну вкладку
+                    const isTexTab = document.getElementById('tab-btn-texture').classList.contains('bg-indigo-600');
+                    this.switchInspectorTab(isTexTab ? 'texture' : 'props');
+                    
+                    this.updateInspectorValues();
+                    this.syncPaintCanvasWithObject(obj);
+                } else {
+                    this.transformControls.detach();
+                    this.selectionBox.visible = false;
+
+                    document.getElementById('inspector-empty').classList.remove('hidden');
+                    document.getElementById('inspector-tabs').classList.add('hidden');
+                    document.getElementById('inspector-tab-props').classList.add('hidden');
+                    document.getElementById('inspector-tab-texture').classList.add('hidden');
+                }
+
+                this.renderOutliner();
+            }
+
+            switchInspectorTab(tab) {
+                const propsTab = document.getElementById('inspector-tab-props');
+                const texTab = document.getElementById('inspector-tab-texture');
+                const btnProps = document.getElementById('tab-btn-props');
+                const btnTex = document.getElementById('tab-btn-texture');
+
+                if (tab === 'props') {
+                    propsTab.classList.remove('hidden');
+                    texTab.classList.add('hidden');
+                    btnProps.classList.add('bg-indigo-600', 'text-white');
+                    btnProps.classList.remove('text-studio-muted');
+                    btnTex.classList.remove('bg-indigo-600', 'text-white');
+                    btnTex.classList.add('text-studio-muted');
+                } else {
+                    texTab.classList.remove('hidden');
+                    propsTab.classList.add('hidden');
+                    btnTex.classList.add('bg-indigo-600', 'text-white');
+                    btnTex.classList.remove('text-studio-muted');
+                    btnProps.classList.remove('bg-indigo-600', 'text-white');
+                    btnProps.classList.add('text-studio-muted');
+                    if (this.selectedObject) this.syncPaintCanvasWithObject(this.selectedObject);
+                }
+            }
+
+            // ================= TEXTURE STUDIO (ГЕНЕРАТОР ТА МАЛЮВАННЯ) =================
+            initTexturePainter() {
+                this.clearPaintCanvasVisualOnly();
+
+                const getCoords = (e) => {
+                    const rect = this.paintCanvas.getBoundingClientRect();
+                    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+                    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+                    return {
+                        x: (clientX - rect.left) * (this.paintCanvas.width / rect.width),
+                        y: (clientY - rect.top) * (this.paintCanvas.height / rect.height)
+                    };
+                };
+
+                const startDraw = (e) => {
+                    if (!this.selectedObject) return;
+                    this.isPainting = true;
+                    this.lastPaintPos = getCoords(e);
+                    draw(e);
+                };
+
+                const draw = (e) => {
+                    if (!this.isPainting || !this.selectedObject) return;
+                    if (e.cancelable) e.preventDefault();
+                    const pos = getCoords(e);
+
+                    this.paintCtx.strokeStyle = document.getElementById('brush-color').value;
+                    this.paintCtx.lineWidth = parseInt(document.getElementById('brush-size').value);
+                    this.paintCtx.lineCap = 'round';
+                    this.paintCtx.lineJoin = 'round';
+
+                    this.paintCtx.beginPath();
+                    this.paintCtx.moveTo(this.lastPaintPos.x, this.lastPaintPos.y);
+                    this.paintCtx.lineTo(pos.x, pos.y);
+                    this.paintCtx.stroke();
+
+                    this.lastPaintPos = pos;
+                    this.applyCanvasToSelectedObject(false);
+                };
+
+                const endDraw = () => {
+                    if (this.isPainting) {
+                        this.isPainting = false;
+                        this.applyCanvasToSelectedObject(true);
+                    }
+                };
+
+                this.paintCanvas.addEventListener('mousedown', startDraw);
+                this.paintCanvas.addEventListener('mousemove', draw);
+                window.addEventListener('mouseup', endDraw);
+
+                this.paintCanvas.addEventListener('touchstart', startDraw, { passive: false });
+                this.paintCanvas.addEventListener('touchmove', draw, { passive: false });
+                window.addEventListener('touchend', endDraw);
+            }
+
+            clearPaintCanvasVisualOnly() {
+                this.paintCtx.fillStyle = '#ffffff';
+                this.paintCtx.fillRect(0, 0, 256, 256);
+            }
+
+            clearTextureCanvas() {
+                if (!this.selectedObject) return;
+                this.clearPaintCanvasVisualOnly();
+                this.applyCanvasToSelectedObject(true);
+                this.showToast('Полотно очищено');
+            }
+
+            fillTextureCanvas() {
+                if (!this.selectedObject) return;
+                this.paintCtx.fillStyle = document.getElementById('brush-color').value;
+                this.paintCtx.fillRect(0, 0, 256, 256);
+                this.applyCanvasToSelectedObject(true);
+                this.showToast('Полотно залито кольором');
+            }
+
+            // Накладання 2D-полотна на виділений 3D-об'єкт у реальному часі
+            applyCanvasToSelectedObject(commitHistory = false) {
+                const obj = this.selectedObject;
+                if (!obj || !obj.material) return;
+
+                this.ensureObjectTextureCanvas(obj);
+                const targetCtx = obj.userData.paintCtx;
+                targetCtx.clearRect(0, 0, this.paintTextureSize, this.paintTextureSize);
+                targetCtx.drawImage(this.paintCanvas, 0, 0, this.paintTextureSize, this.paintTextureSize);
+
+                obj.material.color.set('#ffffff');
+                if (obj.material.map) obj.material.map.needsUpdate = true;
+                obj.material.needsUpdate = true;
+                this.updateInspectorValues();
+
+                if (commitHistory) {
+                    obj.userData.textureDataURL = obj.userData.paintCanvas.toDataURL('image/png');
+                    this.saveHistory();
+                }
+            }
+
+            // Синхронізація полотна при виборі іншого об'єкта
+            syncPaintCanvasWithObject(obj) {
+                document.getElementById('tex-repeat').value = obj.userData.textureRepeat || 1;
+                document.getElementById('tex-repeat-val').textContent = (obj.userData.textureRepeat || 1) + 'x';
+
+                this.paintCtx.clearRect(0, 0, 256, 256);
+                if (obj.userData && obj.userData.paintCanvas) {
+                    this.paintCtx.drawImage(obj.userData.paintCanvas, 0, 0, 256, 256);
+                } else if (obj.userData && obj.userData.textureDataURL) {
+                    const img = new Image();
+                    img.onload = () => {
+                        this.paintCtx.drawImage(img, 0, 0, 256, 256);
+                    };
+                    img.src = obj.userData.textureDataURL;
+                } else {
+                    this.clearPaintCanvasVisualOnly();
+                }
+            }
+
+            // Процедурні текстури в 1 клік
+            applyProceduralTexture(type) {
+                const obj = this.selectedObject;
+                if (!obj || !obj.material) return;
+
+                if (type === 'none') {
+                    if (obj.material.map) {
+                        obj.material.map.dispose();
+                        obj.material.map = null;
+                        obj.material.needsUpdate = true;
+                    }
+                    obj.userData.textureDataURL = null;
+                    this.clearPaintCanvasVisualOnly();
+                    this.saveHistory();
+                    this.showToast('Текстуру видалено');
+                    return;
+                }
+
+                const ctx = this.paintCtx;
+                const w = 256, h = 256;
+                ctx.clearRect(0, 0, w, h);
+
+                if (type === 'checker') {
+                    const size = 32;
+                    for (let y = 0; y < h; y += size) {
+                        for (let x = 0; x < w; x += size) {
+                            ctx.fillStyle = ((x / size + y / size) % 2 === 0) ? '#f8fafc' : '#334155';
+                            ctx.fillRect(x, y, size, size);
+                        }
+                    }
+                } else if (type === 'stripes') {
+                    const grad = ctx.createLinearGradient(0, 0, w, h);
+                    grad.addColorStop(0, '#0f172a');
+                    grad.addColorStop(0.5, '#1e1b4b');
+                    grad.addColorStop(1, '#0f172a');
+                    ctx.fillStyle = grad;
+                    ctx.fillRect(0, 0, w, h);
+
+                    const colors = ['#6366f1', '#2dd4bf', '#c084fc', '#38bdf8'];
+                    for (let i = 0; i < 8; i++) {
+                        ctx.fillStyle = colors[i % colors.length];
+                        ctx.fillRect(0, i * 32 + 10, w, 8);
+                    }
+                } else if (type === 'bricks') {
+                    ctx.fillStyle = '#cbd5e1'; // Розчин
+                    ctx.fillRect(0, 0, w, h);
+                    const rows = 8, cols = 4;
+                    const bh = h / rows, bw = w / cols;
+                    for (let r = 0; r < rows; r++) {
+                        const offset = (r % 2) * (bw / 2);
+                        for (let c = -1; c <= cols; c++) {
+                            ctx.fillStyle = (r + c) % 2 === 0 ? '#b91c1c' : '#991b1b';
+                            ctx.fillRect(c * bw + offset + 2, r * bh + 2, bw - 4, bh - 4);
+                        }
+                    }
+                } else if (type === 'wood') {
+                    ctx.fillStyle = '#92400e';
+                    ctx.fillRect(0, 0, w, h);
+                    for (let y = 0; y < h; y += 2) {
+                        const wave = Math.sin(y * 0.08) * 14;
+                        ctx.fillStyle = y % 6 === 0 ? '#78350f' : '#b45309';
+                        ctx.fillRect(0, y, w, 2);
+                        ctx.fillStyle = 'rgba(69, 26, 3, 0.25)';
+                        ctx.fillRect(wave + 40, y, 60, 2);
+                    }
+                } else if (type === 'marble') {
+                    ctx.fillStyle = '#f1f5f9';
+                    ctx.fillRect(0, 0, w, h);
+                    for (let i = 0; i < 18; i++) {
+                        ctx.strokeStyle = i % 2 === 0 ? 'rgba(100, 116, 139, 0.35)' : 'rgba(148, 163, 184, 0.25)';
+                        ctx.lineWidth = 1.5 + (i % 3);
+                        ctx.beginPath();
+                        let y = (i / 18) * h;
+                        ctx.moveTo(0, y);
+                        for (let x = 0; x <= w; x += 16) {
+                            ctx.lineTo(x, y + Math.sin(x * 0.03 + i) * 18);
+                        }
+                        ctx.stroke();
+                    }
+                } else if (type === 'carbon') {
+                    ctx.fillStyle = '#111827';
+                    ctx.fillRect(0, 0, w, h);
+                    const s = 16;
+                    for (let y = 0; y < h; y += s) {
+                        for (let x = 0; x < w; x += s) {
+                            ctx.fillStyle = ((x / s + y / s) % 2 === 0) ? '#1f2937' : '#030712';
+                            ctx.fillRect(x, y, s - 1, s - 1);
+                        }
+                    }
+                }
+
+                // Оновлюємо текстуру на об'єкті
+                this.ensureObjectTextureCanvas(obj);
+                obj.userData.paintCtx.clearRect(0, 0, this.paintTextureSize, this.paintTextureSize);
+                obj.userData.paintCtx.drawImage(this.paintCanvas, 0, 0, this.paintTextureSize, this.paintTextureSize);
+                obj.material.color.set('#ffffff');
+                if (obj.material.map) obj.material.map.needsUpdate = true;
+                obj.material.needsUpdate = true;
+                obj.userData.textureDataURL = obj.userData.paintCanvas.toDataURL('image/png');
+
+                this.updateInspectorValues();
+                this.saveHistory();
+                this.showToast('Текстуру застосовано!');
+            }
+
+            // Завантаження власної картинки як текстури
+            uploadCustomTexture(event) {
+                const file = event.target.files[0];
+                const obj = this.selectedObject;
+                if (!file || !obj) return;
+
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    const img = new Image();
+                    img.onload = () => {
+                        this.paintCtx.clearRect(0, 0, 256, 256);
+                        this.paintCtx.drawImage(img, 0, 0, 256, 256);
+
+                        this.ensureObjectTextureCanvas(obj);
+                        obj.userData.paintCtx.clearRect(0, 0, this.paintTextureSize, this.paintTextureSize);
+                        obj.userData.paintCtx.drawImage(img, 0, 0, this.paintTextureSize, this.paintTextureSize);
+                        obj.material.color.set('#ffffff');
+                        if (obj.material.map) obj.material.map.needsUpdate = true;
+                        obj.material.needsUpdate = true;
+                        obj.userData.textureDataURL = obj.userData.paintCanvas.toDataURL('image/png');
+
+                        this.updateInspectorValues();
+                        this.saveHistory();
+                        this.showToast('Власну текстуру завантажено!');
+                    };
+                    img.src = e.target.result;
+                };
+                reader.readAsDataURL(file);
+                event.target.value = '';
+            }
+
+            updateTextureRepeat(val) {
+                document.getElementById('tex-repeat-val').textContent = val + 'x';
+                const obj = this.selectedObject;
+                if (!obj) return;
+                obj.userData.textureRepeat = val;
+                if (obj.material && obj.material.map) {
+                    obj.material.map.repeat.set(val, val);
+                    obj.material.map.needsUpdate = true;
+                }
+            }
+
+            // ================= ЗБЕРЕЖЕННЯ ТА ЗАВАНТАЖЕННЯ ПРОЄКТУ З ТЕКСТУРАМИ =================
+            serializeScene() {
+                return {
+                    version: '2.1',
+                    background: '#' + this.scene.background.getHexString(),
+                    sunIntensity: this.dirLight.intensity,
+                    objects: this.objects.map(obj => {
+                        // Вбудовуємо актуальне полотно текстури або згенерований/завантажений dataURL
+                        let embeddedTexture = obj.userData.textureDataURL || null;
+                        if (obj.userData.paintCanvas) {
+                            try {
+                                embeddedTexture = obj.userData.paintCanvas.toDataURL('image/png');
+                            } catch (err) {
+                                embeddedTexture = obj.userData.textureDataURL || null;
+                            }
+                        }
+
+                        return {
+                            name: obj.name,
+                            type: obj.userData.type,
+                            visible: obj.visible,
+                            castShadow: obj.castShadow,
+                            position: obj.position.toArray(),
+                            rotation: [obj.rotation.x, obj.rotation.y, obj.rotation.z],
+                            scale: obj.scale.toArray(),
+                            textureDataURL: embeddedTexture,
+                            textureRepeat: obj.userData.textureRepeat || 1,
+                            material: {
+                                color: '#' + obj.material.color.getHexString(),
+                                metalness: obj.material.metalness,
+                                roughness: obj.material.roughness,
+                                opacity: obj.material.opacity,
+                                emissive: '#' + obj.material.emissive.getHexString(),
+                                emissiveIntensity: obj.material.emissiveIntensity,
+                                wireframe: obj.material.wireframe
+                            }
+                        };
+                    })
+                };
+            }
+
+            saveProject() {
+                const projectData = this.serializeScene();
+                const embeddedCount = projectData.objects.filter(o => Boolean(o.textureDataURL)).length;
+                const jsonStr = JSON.stringify(projectData, null, 2);
+
+                // Автозбереження в localStorage
+                try {
+                    localStorage.setItem('polyforge_autosave', jsonStr);
+                } catch (e) {
+                    console.warn('LocalStorage переповнений великими текстурами, зберігаємо у файл.');
+                }
+
+                // Завантаження файлу project.polyforge.json
+                const blob = new Blob([jsonStr], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = `project.polyforge.json`;
+                link.click();
+                URL.revokeObjectURL(url);
+
+                this.showToast(`Проєкт збережено (вбудовано текстур: ${embeddedCount})`);
+            }
+
+            loadProjectFromFile(event) {
+                const file = event.target.files[0];
+                if (!file) return;
+
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    try {
+                        const data = JSON.parse(e.target.result);
+                        if (!data || !Array.isArray(data.objects)) {
+                            throw new Error('Невірний формат файлу проєкту');
+                        }
+                        this.userInteracted = true;
+                        this.introActive = false;
+                        const appliedTextures = this.restoreFromProjectData(data);
+                        this.saveHistory();
+                        this.showToast(`Завантажено "${file.name}" • Застосовано текстур: ${appliedTextures}`);
+                    } catch (err) {
+                        this.showToast('Помилка читання файлу проєкту!');
+                        console.error(err);
+                    }
+                };
+                reader.readAsText(file);
+                event.target.value = '';
+            }
+
+            restoreFromProjectData(data) {
+                // Очищаємо сцену
+                this.transformControls.detach();
+                this.selectionBox.visible = false;
+                this.objects.forEach(o => {
+                    this.scene.remove(o);
+                    if (o.geometry) o.geometry.dispose();
+                    if (o.material) {
+                        if (o.material.map) o.material.map.dispose();
+                        o.material.dispose();
+                    }
+                });
+                this.objects = [];
+                this.selectedObject = null;
+
+                if (data.background) {
+                    this.setBackgroundColor(data.background);
+                    document.getElementById('env-bg-color').value = data.background;
+                }
+                if (data.sunIntensity !== undefined) {
+                    this.setSunIntensity(data.sunIntensity);
+                }
+
+                let texturesCount = 0;
+
+                data.objects.forEach(item => {
+                    const mesh = this.createMesh(item.type, item.name, item.material);
+                    mesh.visible = item.visible !== undefined ? item.visible : true;
+                    mesh.castShadow = item.castShadow !== undefined ? item.castShadow : true;
+                    mesh.position.fromArray(item.position);
+                    mesh.rotation.set(item.rotation[0], item.rotation[1], item.rotation[2]);
+                    mesh.scale.fromArray(item.scale);
+
+                    const rep = item.textureRepeat || 1;
+                    this.ensureObjectTextureCanvas(mesh, item.textureDataURL || null, rep);
+
+                    if (item.textureDataURL) {
+                        texturesCount++;
+                    }
+                });
+
+                this.selectObject(this.objects[0] || null);
+                this.renderOutliner();
+                this.updateStats();
+                return texturesCount;
+            }
+
+            // ================= ПОДІЇ, ГАРЯЧІ КЛАВІШІ ТА ІСТОРІЯ =================
+            initEvents() {
+                window.addEventListener('resize', () => this.onWindowResize());
+
+                this.raycaster = new THREE.Raycaster();
+                this.mouse = new THREE.Vector2();
+                this.pointerDownPos = new THREE.Vector2();
+
+                this.renderer.domElement.addEventListener('pointerdown', (e) => {
+                    this.pointerDownPos.set(e.clientX, e.clientY);
+
+                    // Пряме малювання по 3D-поверхні лівою кнопкою миші
+                    if (this.directPaintMode && e.button === 0) {
+                        const hit = this.raycastSurfaceUV(e);
+                        if (hit) {
+                            this.is3DPainting = true;
+                            this.orbitControls.enabled = false;
+                            this.last3DPixel = { x: hit.x, y: hit.y };
+                            this.paintStrokeSegment(hit.mesh, null, this.last3DPixel);
+                            this.syncPaintCanvasWithObject(hit.mesh);
+                        }
+                    }
+                });
+
+                this.renderer.domElement.addEventListener('pointermove', (e) => {
+                    if (!this.directPaintMode || !this.is3DPainting) return;
+                    const hit = this.raycastSurfaceUV(e);
+                    if (hit) {
+                        const curr = { x: hit.x, y: hit.y };
+                        this.paintStrokeSegment(hit.mesh, this.last3DPixel, curr);
+                        this.last3DPixel = curr;
+                        this.syncPaintCanvasWithObject(hit.mesh);
+                    }
+                });
+
+                window.addEventListener('pointerup', (e) => {
+                    if (this.directPaintMode && this.is3DPainting) {
+                        this.is3DPainting = false;
+                        this.last3DPixel = null;
+                        this.orbitControls.enabled = true;
+                        if (this.selectedObject && this.selectedObject.userData.paintCanvas) {
+                            this.selectedObject.userData.textureDataURL = this.selectedObject.userData.paintCanvas.toDataURL('image/png');
+                            this.saveHistory();
+                        }
+                        return;
+                    }
+
+                    const dist = Math.hypot(e.clientX - this.pointerDownPos.x, e.clientY - this.pointerDownPos.y);
+                    if (dist < 4 && e.button === 0 && !this.directPaintMode) {
+                        this.onCanvasClick(e);
+                    }
+                });
+
+                window.addEventListener('keydown', (e) => {
+                    if (['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+                    const key = e.key.toLowerCase();
+
+                    if (key === 'w') this.setTransformMode('translate');
+                    else if (key === 'e') this.setTransformMode('rotate');
+                    else if (key === 'r') this.setTransformMode('scale');
+                    else if (key === 'b' || key === 'p') this.toggleDirectPaintMode();
+                    else if (key === 'f') this.focusSelected();
+                    else if (e.key === 'Delete' || e.key === 'Backspace') {
+                        e.preventDefault();
+                        this.deleteSelected();
+                    }
+                    else if ((e.ctrlKey || e.metaKey) && key === 'z') {
+                        e.preventDefault();
+                        if (e.shiftKey) this.redo();
+                        else this.undo();
+                    }
+                    else if ((e.ctrlKey || e.metaKey) && key === 'y') {
+                        e.preventDefault();
+                        this.redo();
+                    }
+                    else if ((e.shiftKey || e.ctrlKey) && key === 'd') {
+                        e.preventDefault();
+                        this.duplicateSelected();
+                    }
+                });
+            }
+
+            onCanvasClick(event) {
+                const rect = this.renderer.domElement.getBoundingClientRect();
+                this.mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+                this.mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+
+                this.raycaster.setFromCamera(this.mouse, this.camera);
+                const visibleObjects = this.objects.filter(o => o.visible);
+                const intersects = this.raycaster.intersectObjects(visibleObjects, false);
+
+                if (intersects.length > 0) {
+                    this.userInteracted = true;
+                    this.introActive = false;
+                    this.selectObject(intersects[0].object);
+                } else {
+                    this.selectObject(null);
+                }
+            }
+
+            updateInspectorValues() {
+                const obj = this.selectedObject;
+                if (!obj) return;
+
+                document.getElementById('prop-name').value = obj.name;
+
+                document.getElementById('pos-x').value = obj.position.x.toFixed(2);
+                document.getElementById('pos-y').value = obj.position.y.toFixed(2);
+                document.getElementById('pos-z').value = obj.position.z.toFixed(2);
+
+                document.getElementById('rot-x').value = Math.round(THREE.MathUtils.radToDeg(obj.rotation.x));
+                document.getElementById('rot-y').value = Math.round(THREE.MathUtils.radToDeg(obj.rotation.y));
+                document.getElementById('rot-z').value = Math.round(THREE.MathUtils.radToDeg(obj.rotation.z));
+
+                document.getElementById('scale-x').value = obj.scale.x.toFixed(2);
+                document.getElementById('scale-y').value = obj.scale.y.toFixed(2);
+                document.getElementById('scale-z').value = obj.scale.z.toFixed(2);
+
+                if (obj.material) {
+                    const hex = '#' + obj.material.color.getHexString();
+                    document.getElementById('mat-color').value = hex;
+                    document.getElementById('mat-color-hex').textContent = hex.toUpperCase();
+
+                    document.getElementById('mat-metalness').value = obj.material.metalness;
+                    document.getElementById('mat-metalness-val').textContent = obj.material.metalness.toFixed(2);
+
+                    document.getElementById('mat-roughness').value = obj.material.roughness;
+                    document.getElementById('mat-roughness-val').textContent = obj.material.roughness.toFixed(2);
+
+                    document.getElementById('mat-opacity').value = obj.material.opacity;
+                    document.getElementById('mat-opacity-val').textContent = obj.material.opacity.toFixed(2);
+
+                    const emHex = '#' + obj.material.emissive.getHexString();
+                    document.getElementById('mat-emissive').value = emHex;
+                    document.getElementById('mat-emissive-int').value = obj.material.emissiveIntensity;
+                    document.getElementById('mat-emissive-val').textContent = obj.material.emissiveIntensity.toFixed(1);
+
+                    document.getElementById('mat-wireframe').checked = obj.material.wireframe;
+                    document.getElementById('obj-cast-shadow').checked = obj.castShadow;
+                }
+            }
+
+            applyTransformFromUI() {
+                const obj = this.selectedObject;
+                if (!obj) return;
+
+                obj.position.set(
+                    parseFloat(document.getElementById('pos-x').value) || 0,
+                    parseFloat(document.getElementById('pos-y').value) || 0,
+                    parseFloat(document.getElementById('pos-z').value) || 0
+                );
+
+                obj.rotation.set(
+                    THREE.MathUtils.degToRad(parseFloat(document.getElementById('rot-x').value) || 0),
+                    THREE.MathUtils.degToRad(parseFloat(document.getElementById('rot-y').value) || 0),
+                    THREE.MathUtils.degToRad(parseFloat(document.getElementById('rot-z').value) || 0)
+                );
+
+                obj.scale.set(
+                    Math.max(0.01, parseFloat(document.getElementById('scale-x').value) || 1),
+                    Math.max(0.01, parseFloat(document.getElementById('scale-y').value) || 1),
+                    Math.max(0.01, parseFloat(document.getElementById('scale-z').value) || 1)
+                );
+
+                this.selectionBox.update();
+                this.saveHistory();
+            }
+
+            resetTransform() {
+                if (!this.selectedObject) return;
+                this.selectedObject.position.set(0, 0.5, 0);
+                this.selectedObject.rotation.set(0, 0, 0);
+                this.selectedObject.scale.set(1, 1, 1);
+                this.selectionBox.update();
+                this.updateInspectorValues();
+                this.saveHistory();
+            }
+
+            updateObjectName(newName) {
+                if (!this.selectedObject || !newName.trim()) return;
+                this.selectedObject.name = newName.trim();
+                this.renderOutliner();
+                this.saveHistory();
+            }
+
+            updateMaterial(prop, value) {
+                const obj = this.selectedObject;
+                if (!obj || !obj.material) return;
+
+                if (prop === 'color') {
+                    obj.material.color.set(value);
+                    document.getElementById('mat-color-hex').textContent = value.toUpperCase();
+                } else if (prop === 'emissive') {
+                    obj.material.emissive.set(value);
+                } else {
+                    obj.material[prop] = value;
+                }
+                this.updateInspectorValues();
+            }
+
+            updateShadow(enabled) {
+                if (this.selectedObject) this.selectedObject.castShadow = enabled;
+            }
+
+            applyMaterialPreset(preset) {
+                const obj = this.selectedObject;
+                if (!obj || !obj.material) return;
+
+                switch (preset) {
+                    case 'plastic':
+                        obj.material.color.set('#6366f1');
+                        obj.material.metalness = 0.05;
+                        obj.material.roughness = 0.22;
+                        obj.material.opacity = 1;
+                        break;
+                    case 'gold':
+                        obj.material.color.set('#fbbf24');
+                        obj.material.metalness = 0.95;
+                        obj.material.roughness = 0.14;
+                        obj.material.opacity = 1;
+                        break;
+                    case 'chrome':
+                        obj.material.color.set('#e2e8f0');
+                        obj.material.metalness = 1.0;
+                        obj.material.roughness = 0.07;
+                        obj.material.opacity = 1;
+                        break;
+                    case 'glass':
+                        obj.material.color.set('#99f6e4');
+                        obj.material.metalness = 0.1;
+                        obj.material.roughness = 0.05;
+                        obj.material.opacity = 0.45;
+                        break;
+                }
+                this.updateInspectorValues();
+                this.saveHistory();
+                this.showToast('Матеріал оновлено');
+            }
+
+            duplicateSelected() {
+                const obj = this.selectedObject;
+                if (!obj) return;
+
+                const clone = obj.clone();
+                clone.material = obj.material.clone();
+                if (obj.material.map) {
+                    clone.material.map = obj.material.map.clone();
+                    clone.material.map.needsUpdate = true;
+                }
+                clone.userData = { ...obj.userData };
+                clone.name = obj.name + '_копія';
+                clone.position.x += 0.65;
+                clone.position.z += 0.65;
+
+                this.scene.add(clone);
+                this.objects.push(clone);
+                this.animateSpawn(clone, 0.55);
+                this.selectObject(clone);
+                this.updateStats();
+                this.saveHistory();
+                this.showToast(`Дубльовано: ${clone.name}`);
+            }
+
+            deleteSelected() {
+                const obj = this.selectedObject;
+                if (!obj) return;
+
+                const name = obj.name;
+                this.transformControls.detach();
+                this.selectionBox.visible = false;
+                this.objects = this.objects.filter(o => o !== obj);
+                this.selectObject(null);
+                this.renderOutliner();
+                this.updateStats();
+
+                // Запускаємо плавну анімацію зникнення перед видаленням зі сцени
+                obj.userData.prevOpacity = obj.material ? obj.material.opacity : 1;
+                if (obj.material) obj.material.transparent = true;
+                this.animateDelete(obj);
+                this.showToast(`Видалено: ${name}`);
+            }
+
+            renderOutliner() {
+                const list = document.getElementById('outliner-list');
+                const query = document.getElementById('outliner-search').value.toLowerCase();
+                document.getElementById('object-count').textContent = this.objects.length;
+
+                list.innerHTML = '';
+
+                this.objects.forEach((obj) => {
+                    if (query && !obj.name.toLowerCase().includes(query)) return;
+
+                    const isSelected = this.selectedObject === obj;
+                    const row = document.createElement('div');
+                    row.className = `flex items-center justify-between px-2.5 py-1.5 rounded-xl cursor-pointer transition group ${
+                        isSelected ? 'bg-indigo-600/25 border border-indigo-400/40 text-white' : 'hover:bg-white/[0.06] text-slate-300 border border-transparent'
+                    }`;
+
+                    const iconMap = {
+                        box: 'box', sphere: 'circle', cylinder: 'cylinder',
+                        cone: 'triangle', torus: 'disc', icosahedron: 'hexagon', plane: 'square'
+                    };
+                    const iconName = iconMap[obj.userData.type] || 'box';
+
+                    const nameBtn = document.createElement('button');
+                    nameBtn.className = 'flex items-center gap-2 flex-1 text-left truncate';
+                    nameBtn.innerHTML = `<i data-lucide="${iconName}" class="w-3.5 h-3.5 text-indigo-400 shrink-0"></i><span class="truncate text-xs">${obj.name}</span>`;
+                    nameBtn.onclick = () => {
+                        this.userInteracted = true;
+                        this.introActive = false;
+                        this.selectObject(obj);
+                    };
+
+                    const visBtn = document.createElement('button');
+                    visBtn.className = 'p-1 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white transition';
+                    visBtn.title = obj.visible ? 'Приховати' : 'Показати';
+                    visBtn.innerHTML = `<i data-lucide="${obj.visible ? 'eye' : 'eye-off'}" class="w-3.5 h-3.5"></i>`;
+                    visBtn.onclick = (e) => {
+                        e.stopPropagation();
+                        obj.visible = !obj.visible;
+                        if (!obj.visible && this.selectedObject === obj) {
+                            this.selectObject(null);
+                        } else if (this.selectedObject === obj) {
+                            this.selectionBox.visible = obj.visible;
+                        }
+                        this.renderOutliner();
+                        this.saveHistory();
+                    };
+
+                    row.appendChild(nameBtn);
+                    row.appendChild(visBtn);
+                    list.appendChild(row);
+                });
+
+                lucide.createIcons();
+            }
+
+            toggleTransformSpace() {
+                this.transformSpace = this.transformSpace === 'world' ? 'local' : 'world';
+                this.transformControls.setSpace(this.transformSpace);
+                document.getElementById('label-space').textContent = this.transformSpace === 'world' ? 'Глобал.' : 'Локал.';
+            }
+
+            setTransformMode(mode) {
+                this.transformMode = mode;
+                this.transformControls.setMode(mode);
+
+                const modes = ['translate', 'rotate', 'scale'];
+                modes.forEach(m => {
+                    const btn = document.getElementById(`btn-mode-${m}`);
+                    if (!btn) return;
+                    if (m === mode) {
+                        btn.classList.add('bg-indigo-600', 'text-white', 'shadow-sm');
+                        btn.classList.remove('text-studio-muted');
+                    } else {
+                        btn.classList.remove('bg-indigo-600', 'text-white', 'shadow-sm');
+                        btn.classList.add('text-studio-muted');
+                    }
+                });
+            }
+
+            toggleSnap() {
+                this.snapEnabled = !this.snapEnabled;
+                const btn = document.getElementById('btn-snap');
+                if (this.snapEnabled) {
+                    this.transformControls.setTranslationSnap(0.5);
+                    this.transformControls.setRotationSnap(THREE.MathUtils.degToRad(15));
+                    this.transformControls.setScaleSnap(0.25);
+                    btn.classList.add('bg-teal-500/20', 'border-teal-400/50', 'text-teal-300');
+                    btn.classList.remove('text-studio-muted');
+                    this.showToast("Прив'язку до сітки увімкнено");
+                } else {
+                    this.transformControls.setTranslationSnap(null);
+                    this.transformControls.setRotationSnap(null);
+                    this.transformControls.setScaleSnap(null);
+                    btn.classList.remove('bg-teal-500/20', 'border-teal-400/50', 'text-teal-300');
+                    btn.classList.add('text-studio-muted');
+                    this.showToast("Прив'язку до сітки вимкнено");
+                }
+            }
+
+            setCameraView(view) {
+                this.userInteracted = true;
+                this.introActive = false;
+                const target = this.selectedObject ? this.selectedObject.position.clone() : new THREE.Vector3(0, 0.8, 0);
+                this.orbitControls.target.copy(target);
+
+                if (view === 'perspective') {
+                    this.camera.position.set(target.x + 5.2, target.y + 3.8, target.z + 6.5);
+                } else if (view === 'front') {
+                    this.camera.position.set(target.x, target.y + 0.5, target.z + 8);
+                } else if (view === 'top') {
+                    this.camera.position.set(target.x, target.y + 9, target.z + 0.01);
+                } else if (view === 'side') {
+                    this.camera.position.set(target.x + 8, target.y + 0.5, target.z);
+                }
+                this.orbitControls.update();
+            }
+
+            focusSelected() {
+                this.userInteracted = true;
+                this.introActive = false;
+                if (!this.selectedObject) {
+                    this.setCameraView('perspective');
+                    return;
+                }
+                const pos = this.selectedObject.position.clone();
+                this.orbitControls.target.copy(pos);
+                this.camera.position.set(pos.x + 3.2, pos.y + 2.4, pos.z + 3.8);
+                this.orbitControls.update();
+            }
+
+            setShadingMode(mode) {
+                this.globalWireframe = mode === 'wireframe';
+                const solidBtn = document.getElementById('btn-shade-solid');
+                const wireBtn = document.getElementById('btn-shade-wire');
+
+                if (this.globalWireframe) {
+                    wireBtn.classList.add('bg-white/10', 'text-white');
+                    wireBtn.classList.remove('text-studio-muted');
+                    solidBtn.classList.remove('bg-white/10', 'text-white');
+                    solidBtn.classList.add('text-studio-muted');
+                } else {
+                    solidBtn.classList.add('bg-white/10', 'text-white');
+                    solidBtn.classList.remove('text-studio-muted');
+                    wireBtn.classList.remove('bg-white/10', 'text-white');
+                    wireBtn.classList.add('text-studio-muted');
+                }
+
+                this.objects.forEach(obj => {
+                    if (obj.material) {
+                        obj.material.wireframe = this.globalWireframe;
+                    }
+                });
+                this.updateInspectorValues();
+            }
+
+            setBackgroundColor(hex) {
+                this.scene.background = new THREE.Color(hex);
+                if (this.scene.fog) {
+                    this.scene.fog.color.set(hex);
+                }
+            }
+
+            toggleGrid(visible) {
+                this.gridHelper.visible = visible;
+            }
+
+            setSunIntensity(val) {
+                const parsed = parseFloat(val);
+                if (Number.isNaN(parsed)) return;
+                this.dirLight.intensity = parsed;
+                const label = document.getElementById('sun-intensity-val');
+                if (label) label.textContent = parsed.toFixed(1);
+            }
+
+            saveHistory() {
+                try {
+                    const snapshot = JSON.stringify(this.serializeScene());
+                    if (this.historyIndex >= 0 && this.history[this.historyIndex] === snapshot) {
+                        this.updateHistoryButtons();
+                        return;
+                    }
+                    this.history = this.history.slice(0, this.historyIndex + 1);
+                    this.history.push(snapshot);
+                    if (this.history.length > this.maxHistory) {
+                        this.history.shift();
+                    }
+                    this.historyIndex = this.history.length - 1;
+                    this.updateHistoryButtons();
+                } catch (err) {
+                    console.warn('Не вдалося зберегти стан в історію:', err);
+                }
+            }
+
+            undo() {
+                if (this.historyIndex <= 0) return;
+                this.historyIndex--;
+                const data = JSON.parse(this.history[this.historyIndex]);
+                this.restoreFromProjectData(data);
+                this.updateHistoryButtons();
+                this.showToast('Дію скасовано');
+            }
+
+            redo() {
+                if (this.historyIndex >= this.history.length - 1) return;
+                this.historyIndex++;
+                const data = JSON.parse(this.history[this.historyIndex]);
+                this.restoreFromProjectData(data);
+                this.updateHistoryButtons();
+                this.showToast('Дію повернуто');
+            }
+
+            updateHistoryButtons() {
+                const undoBtn = document.getElementById('btn-undo');
+                const redoBtn = document.getElementById('btn-redo');
+                if (undoBtn) undoBtn.disabled = this.historyIndex <= 0;
+                if (redoBtn) redoBtn.disabled = this.historyIndex >= this.history.length - 1;
+            }
+
+            // Експорт сцени у ZIP-архів (model.obj + materials.mtl + PNG-текстури)
+            async exportOBJ() {
+                if (this.objects.length === 0) {
+                    this.showToast('Сцена порожня');
+                    return;
+                }
+
+                if (typeof JSZip === 'undefined') {
+                    this.showToast('Бібліотека JSZip не завантажилась');
+                    return;
+                }
+
+                try {
+                    const zip = new JSZip();
+                    const texturesFolder = zip.folder('textures');
+                    const dateStamp = new Date().toISOString().slice(0, 10);
+                    const baseName = `PolyForge_Model_${dateStamp}`;
+
+                    let mtlLines = [
+                        '# PolyForge 3D Materials',
+                        `# Дата експорту: ${dateStamp}`,
+                        ''
+                    ];
+                    let objParts = [
+                        '# PolyForge 3D Wavefront OBJ Export',
+                        'mtllib materials.mtl',
+                        ''
+                    ];
+
+                    let vertexOffset = 1;
+                    let uvOffset = 1;
+                    let normalOffset = 1;
+                    let exportedObjectsCount = 0;
+                    let exportedTexturesCount = 0;
+
+                    const exporter = new THREE.OBJExporter();
+
+                    for (let idx = 0; idx < this.objects.length; idx++) {
+                        const obj = this.objects[idx];
+                        if (!obj.visible) continue;
+
+                        exportedObjectsCount++;
+                        const safeName = (obj.name || `Object_${idx + 1}`)
+                            .replace(/[^a-zA-Z0-9_-а-яА-ЯіїєґІЇЄҐ]/g, '_');
+                        const matName = `mat_${idx + 1}_${safeName}`;
+                        const hexColor = obj.material && obj.material.color
+                            ? '#' + obj.material.color.getHexString()
+                            : '#ffffff';
+                        const r = parseInt(hexColor.slice(1, 3), 16) / 255;
+                        const g = parseInt(hexColor.slice(3, 5), 16) / 255;
+                        const b = parseInt(hexColor.slice(5, 7), 16) / 255;
+                        const opacity = obj.material && obj.material.opacity !== undefined ? obj.material.opacity : 1;
+
+                        mtlLines.push(`newmtl ${matName}`);
+                        mtlLines.push(`Kd ${r.toFixed(4)} ${g.toFixed(4)} ${b.toFixed(4)}`);
+                        mtlLines.push(`Ka 0.1000 0.1000 0.1000`);
+                        mtlLines.push(`Ks 0.2500 0.2500 0.2500`);
+                        mtlLines.push(`Ns 64.0000`);
+                        if (opacity < 0.999) {
+                            mtlLines.push(`d ${opacity.toFixed(4)}`);
+                        }
+
+                        // Перевіряємо, чи має об'єкт текстуру (намальовану, процедурну чи завантажену)
+                        let texFileName = null;
+                        if (obj.userData && obj.userData.paintCanvas) {
+                            texFileName = `${idx + 1}_${safeName}.png`;
+                            const dataUrl = obj.userData.paintCanvas.toDataURL('image/png');
+                            const base64Data = dataUrl.split(',')[1];
+                            texturesFolder.file(texFileName, base64Data, { base64: true });
+                            mtlLines.push(`map_Kd textures/${texFileName}`);
+                            exportedTexturesCount++;
+                        } else if (obj.userData && obj.userData.textureDataURL) {
+                            texFileName = `${idx + 1}_${safeName}.png`;
+                            const base64Data = obj.userData.textureDataURL.split(',')[1] || obj.userData.textureDataURL;
+                            texturesFolder.file(texFileName, base64Data, { base64: true });
+                            mtlLines.push(`map_Kd textures/${texFileName}`);
+                            exportedTexturesCount++;
+                        }
+                        mtlLines.push('');
+
+                        // Експортуємо геометрію окремого об'єкта у світових координатах
+                        obj.updateWorldMatrix(true, false);
+                        const tempGroup = new THREE.Group();
+                        const clone = obj.clone();
+                        clone.applyMatrix4(obj.matrixWorld);
+                        tempGroup.add(clone);
+
+                        const rawObj = exporter.parse(tempGroup);
+                        const vList = [];
+                        const vtList = [];
+                        const vnList = [];
+                        const fList = [];
+
+                        rawObj.split('\n').forEach(line => {
+                            const trimmed = line.trim();
+                            if (!trimmed || trimmed.startsWith('#') || trimmed.startsWith('mtllib') || trimmed.startsWith('o ') || trimmed.startsWith('g ')) {
+                                return;
+                            }
+                            if (trimmed.startsWith('v ')) {
+                                vList.push(trimmed);
+                            } else if (trimmed.startsWith('vt ')) {
+                                vtList.push(trimmed);
+                            } else if (trimmed.startsWith('vn ')) {
+                                vnList.push(trimmed);
+                            } else if (trimmed.startsWith('f ')) {
+                                const tokens = trimmed.slice(2).trim().split(/\s+/).map(vertToken => {
+                                    const parts = vertToken.split('/');
+                                    const vi = parts[0] ? parseInt(parts[0], 10) + vertexOffset - 1 : '';
+                                    const vti = parts[1] ? parseInt(parts[1], 10) + uvOffset - 1 : '';
+                                    const vni = parts[2] ? parseInt(parts[2], 10) + normalOffset - 1 : '';
+                                    return [vi, vti, vni].join('/');
+                                });
+                                fList.push(`f ${tokens.join(' ')}`);
+                            }
+                        });
+
+                        objParts.push(`o ${safeName}`);
+                        objParts.push(`usemtl ${matName}`);
+                        objParts.push(...vList);
+                        objParts.push(...vtList);
+                        objParts.push(...vnList);
+                        objParts.push(...fList);
+                        objParts.push('');
+
+                        vertexOffset += vList.length;
+                        uvOffset += vtList.length;
+                        normalOffset += vnList.length;
+                    }
+
+                    if (exportedObjectsCount === 0) {
+                        this.showToast('Немає видимих об\'єктів для експорту');
+                        return;
+                    }
+
+                    zip.file('model.obj', objParts.join('\n'));
+                    zip.file('materials.mtl', mtlLines.join('\n'));
+                    zip.file('project.polyforge.json', JSON.stringify(this.serializeScene(), null, 2));
+
+                    const zipBlob = await zip.generateAsync({ type: 'blob' });
+                    const url = URL.createObjectURL(zipBlob);
+                    const link = document.createElement('a');
+                    link.href = url;
+                    link.download = `${baseName}.zip`;
+                    link.click();
+                    URL.revokeObjectURL(url);
+
+                    this.showToast(`ZIP готовий: ${exportedObjectsCount} модел., текстур: ${exportedTexturesCount}`);
+                } catch (err) {
+                    console.error('Помилка створення ZIP-архіву:', err);
+                    this.showToast('Не вдалося сформувати ZIP-архів');
+                }
+            }
+
+            updateStats() {
+                let triangles = 0;
+                this.objects.forEach(obj => {
+                    if (obj.geometry) {
+                        const index = obj.geometry.index;
+                        const pos = obj.geometry.attributes.position;
+                        triangles += index ? index.count / 3 : pos.count / 3;
+                    }
+                });
+                document.getElementById('stat-objects').textContent = this.objects.length;
+                document.getElementById('stat-triangles').textContent = Math.round(triangles).toLocaleString('uk-UA');
+            }
+
+            showToast(message) {
+                const container = document.getElementById('toast-container');
+                const toast = document.createElement('div');
+                toast.className = 'toast-enter glass-panel px-4 py-2 rounded-full text-xs text-white flex items-center gap-2 shadow-2xl border border-indigo-400/30';
+                toast.innerHTML = `<span class="w-2 h-2 rounded-full bg-teal-400"></span><span>${message}</span>`;
+                container.appendChild(toast);
+
+                setTimeout(() => {
+                    toast.style.opacity = '0';
+                    toast.style.transform = 'translateY(8px)';
+                    toast.style.transition = 'all 0.25s ease';
+                    setTimeout(() => toast.remove(), 250);
+                }, 2400);
+            }
+
+            onWindowResize() {
+                this.camera.aspect = window.innerWidth / window.innerHeight;
+                this.camera.updateProjectionMatrix();
+                this.renderer.setSize(window.innerWidth, window.innerHeight);
+            }
+
+            // Головний цикл анімації
+            animate() {
+                requestAnimationFrame(() => this.animate());
+
+                const now = performance.now();
+                const dt = Math.min(0.05, ((now - (this._lastFrameTime || now)) / 1000));
+                this._lastFrameTime = now;
+                const elapsed = (now - this.introStartTime) / 1000;
+
+                // 0. Анімації додавання, копіювання та видалення моделей
+                this.updateTransientAnimations(dt);
+
+                // 1. Кінематографічний обліт камери та пружне виростання фігур при старті
+                if (this.introActive && !this.userInteracted) {
+                    const targetCam = new THREE.Vector3(5.2, 4.0, 6.8);
+                    this.camera.position.lerp(targetCam, 0.045);
+
+                    this.objects.forEach(obj => {
+                        const t = Math.max(0, Math.min(1, (elapsed - (obj.userData.animDelay || 0)) / 1.1));
+                        if (t > 0 && obj.userData.targetScale) {
+                            // Функція Elastic Out для м'якої пружини
+                            const c4 = (2 * Math.PI) / 3;
+                            const elastic = t === 1 ? 1 : Math.pow(2, -10 * t) * Math.sin((t * 10 - 0.75) * c4) + 1;
+                            obj.scale.copy(obj.userData.targetScale).multiplyScalar(Math.max(0.001, elastic));
+                        }
+                    });
+                }
+
+                // 2. Левітуюче погойдування стартової композиції до першої взаємодії
+                if (!this.userInteracted && elapsed > 1.2) {
+                    this.objects.forEach(obj => {
+                        if (obj.userData.floatPhase !== undefined && obj.userData.baseY !== undefined) {
+                            obj.position.y = obj.userData.baseY + Math.sin(elapsed * 2 + obj.userData.floatPhase) * 0.06;
+                            obj.rotation.y += 0.004;
+                        }
+                    });
+                }
+
+                this.orbitControls.update();
+                if (this.selectedObject && this.selectionBox.visible) {
+                    this.selectionBox.update();
+                }
+                this.renderer.render(this.scene, this.camera);
+            }
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            try {
+                window.editor = new PolyForgeEditor();
+            } catch (err) {
+                const intro = document.getElementById('intro-overlay');
+                if (intro) intro.style.display = 'none';
+                document.body.classList.add('ui-ready');
+                const toast = document.getElementById('toast-container');
+                if (toast) {
+                    toast.innerHTML = '<div class="glass-panel px-4 py-2 rounded-xl text-xs text-rose-300">Помилка запуску 3D-контексту: ' + (err && err.message ? err.message : err) + '</div>';
+                }
+            }
+        });
+    </script>
+</body>
+</html>
